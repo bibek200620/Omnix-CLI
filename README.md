@@ -55,6 +55,8 @@ omnix models
 omnix
 ```
 
+Before reinitializing an existing workspace, see [what `omnix init --force` resets and how to back up and restore it](docs/reset-workspace.md).
+
 Inside the terminal, type `/` to find commands. Use the arrow keys to select a
 command, Enter or Tab to insert it, and Enter to run it. Type a normal message
 to talk to the Master Agent. Use `omnix tui --plain` for a linear transcript.
