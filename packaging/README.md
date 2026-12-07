@@ -33,6 +33,53 @@ Running the same command again upgrades the application runtime in place. The CL
 keeps project state in each workspace's `.project/` directory and credentials in the
 operating system keyring; installation does not modify either.
 
+### `omnix: command not found` after a successful install
+
+The installer always prints the launcher path it used, for example
+`Omnix installed. Run /home/<user>/.local/bin/omnix.`, and when that directory is
+missing from `PATH` it adds ``Add /home/<user>/.local/bin to PATH to run `omnix`
+from any terminal.`` A shell that reports `omnix: command not found` can therefore
+still have a working install; only the command lookup is failing.
+
+First check the launcher directly, bypassing `PATH` (the default location is
+`~/.local/bin/omnix`):
+
+```sh
+~/.local/bin/omnix --version
+```
+
+It prints the package version, for example `0.2.0`, when the install succeeded. If
+that also fails, reinstall with the steps above; the missing-`PATH` fix below does
+not apply.
+
+When the direct check works but a bare `omnix` does not, add the launcher directory
+to the current shell's `PATH`:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+omnix --version
+```
+
+That fix lasts only for the current shell. To make it persistent, add the same
+`export` line to the startup file your shell reads: `~/.bashrc` for Bash, `~/.zshrc`
+for Zsh (create the file if it does not exist):
+
+```sh
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> ~/.bashrc
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> ~/.zshrc
+```
+
+Then open a new terminal and confirm the shell finds the launcher without a path:
+
+```sh
+command -v omnix
+omnix --version
+```
+
+`command -v omnix` prints the launcher's full path, for example
+`/home/<user>/.local/bin/omnix`, and `omnix --version` prints the version. Both
+succeed exactly when the new shell picks up the startup file.
+
 ## Uninstall
 
 After installation, remove the CLI runtime and launcher with:
