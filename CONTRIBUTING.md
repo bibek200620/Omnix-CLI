@@ -33,6 +33,32 @@ for behavior changes. For terminal changes, include the terminal, platform, size
 and screenshots or a transcript when relevant. For installer or packaging
 changes, use the [packaging guide](packaging/README.md).
 
+## Choose a first PR
+
+- **Python engine.** From `cli/engine`, run
+  `uv run --frozen pytest -q tests/test_task_commands.py` after the setup above.
+  Include the command, pass count and any regression case in the PR. The
+  [CLI contributor project](https://github.com/bibek200620/Omnix-CLI/issues/1)
+  includes the [plan-through-report test](https://github.com/bibek200620/Omnix-CLI/issues/73)
+  as a follow-up using fake providers.
+- **Rust terminal.** From the repository root, run
+  `cargo test --locked --manifest-path cli/terminal/Cargo.toml arrow_keys_scroll_an_empty_composer_not_input_history`
+  for an example of a focused keyboard check. Include the test result and your
+  terminal and OS. Start with
+  [slash-command insertion](https://github.com/bibek200620/Omnix-CLI/issues/63),
+  then look at [running a command through the terminal](https://github.com/bibek200620/Omnix-CLI/issues/62).
+- **Documentation.** From the repository root, open the changed Markdown in
+  preview and follow each edited link from its source page. Copy the changed
+  commands into a disposable checkout or workspace and confirm the documented
+  output. Include the page, command, platform and result in the PR. The
+  [workspace-path project](https://github.com/bibek200620/Omnix-CLI/issues/25)
+  includes [paths with spaces and Unicode](https://github.com/bibek200620/Omnix-CLI/issues/67)
+  and [reopening the same workspace from PowerShell](https://github.com/bibek200620/Omnix-CLI/issues/66).
+  Check the issue for active work or pair with a Windows contributor when needed.
+
+After a first PR merges, a maintainer can share one related issue and offer a
+focused review of the contributor's proposed approach before implementation.
+
 ## Open a pull request
 
 Keep each PR focused, link the issue, summarize user-facing changes, and record
