@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from omnix_cli.cli.main import app
@@ -46,12 +47,27 @@ def test_init_creates_valid_project_state(tmp_path: Path) -> None:
 
 
 def test_init_refuses_to_overwrite_without_force(tmp_path: Path) -> None:
-    first = runner.invoke(app, ["init", "--workspace", str(tmp_path)])
-    second = runner.invoke(app, ["init", "--workspace", str(tmp_path)])
+    first = runner.invoke(
+        app,
+        ["init", "--workspace", str(tmp_path), "--project-name", "Original"],
+    )
 
     assert first.exit_code == 0
+    project_dir = tmp_path / ".project"
+    blueprint_path = project_dir / "project.blueprint.json"
+    memory_path = project_dir / "project.memory.json"
+    blueprint_before = blueprint_path.read_bytes()
+    memory_before = memory_path.read_bytes()
+
+    second = runner.invoke(
+        app,
+        ["init", "--workspace", str(tmp_path), "--project-name", "Replacement"],
+    )
+
     assert second.exit_code == 1
     assert "already exists" in second.stderr
+    assert blueprint_path.read_bytes() == blueprint_before
+    assert memory_path.read_bytes() == memory_before
 
 
 def test_config_updates_and_prints_models(tmp_path: Path) -> None:
@@ -107,3 +123,28 @@ def test_chat_records_master_output_in_memory(tmp_path: Path) -> None:
     output = memory.agent_outputs[0]
     assert output.role == "master"
     assert output.content["user_message"] == "Build authentication"
+
+
+def test_init_and_reopen_workspace_with_spaces_and_unicode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = tmp_path / "Omnix Projects" / "Café"
+    workspace.mkdir(parents=True)
+
+    result = runner.invoke(app, ["init", "--workspace", str(workspace), "--project-name", "Café"])
+
+    assert result.exit_code == 0, result.output
+    assert (workspace / ".project").is_dir()
+    assert not (tmp_path / ".project").exists()
+    assert not (tmp_path / "Omnix Projects" / ".project").exists()
+
+    monkeypatch.chdir(workspace)
+    blueprint = ProjectBlueprint.model_validate_json(
+        (workspace / ".project" / "project.blueprint.json").read_text(encoding="utf-8")
+    )
+    assert blueprint.project_name == "Café"
+
+    reopened = runner.invoke(app, ["blueprint"])
+
+    assert reopened.exit_code == 0, reopened.output
+    assert "Café" in reopened.output

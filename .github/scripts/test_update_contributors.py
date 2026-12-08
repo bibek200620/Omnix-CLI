@@ -1,7 +1,11 @@
+import json
 import unittest
 from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from update_contributors import UPDATE_BRANCH, contributor_counts, render_contributors
+from update_contributors import UPDATE_BRANCH, contributor_counts, main, render_contributors
 
 REPOSITORY = "bibek200620/Omnix-CLI"
 
@@ -44,11 +48,24 @@ class ContributorCreditsTest(unittest.TestCase):
         self.assertEqual(
             markdown.splitlines()[-3:],
             [
-                "| [@repeat](https://github.com/repeat) | 3 |",
-                "| [@alpha](https://github.com/alpha) | 1 |",
-                "| [@beta](https://github.com/beta) | 1 |",
+                "| Thanks again, [@repeat](https://github.com/repeat)! | 3 |",
+                "| Thanks, [@alpha](https://github.com/alpha), for your first contribution! | 1 |",
+                "| Thanks, [@beta](https://github.com/beta), for your first contribution! | 1 |",
             ],
         )
+
+    def test_writes_credits_to_the_requested_output_path(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "CONTRIBUTORS.md"
+            argv = ["update_contributors.py", REPOSITORY, "--output", str(output)]
+            with patch("sys.argv", argv), patch("update_contributors.subprocess.run") as run:
+                run.return_value.stdout = json.dumps([[pull(1, "example")]])
+                main()
+
+            self.assertIn(
+                "Thanks, [@example](https://github.com/example), for your first contribution!",
+                output.read_text(encoding="utf-8"),
+            )
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 from typing import Annotated
 
@@ -81,6 +82,14 @@ def artifact_view_command(
         artifact = state_manager.load_artifact(artifact_id)
         if not artifact:
             typer.secho(f"Artifact '{artifact_id}' not found.", fg=typer.colors.RED, err=True)
+            if workspace == Path("."):
+                hint = "Run `omnix artifacts` in this workspace to list available IDs."
+            else:
+                hint = (
+                    f"Run `omnix artifacts --workspace {shlex.quote(str(workspace))}` "
+                    "to list available IDs."
+                )
+            typer.secho(hint, err=True)
             raise typer.Exit(1)
 
         typer.secho(f"Artifact: {artifact.title}", fg=typer.colors.CYAN, bold=True)

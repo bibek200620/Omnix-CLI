@@ -21,17 +21,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-22.04
-            target: linux-x86_64
-            python: cli/engine/.venv/bin/python
-            binary: cli/terminal/target/release/omnix
-          - runner: macos-15
-            target: macos-aarch64
-            python: cli/engine/.venv/bin/python
-            binary: cli/terminal/target/release/omnix
-    runs-on: ${{ matrix.runner }}
+        # Keep PR checks independent of the hosted macOS runner queue.
+        target: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["linux-x86_64"]'
+          || '["linux-x86_64", "macos-aarch64"]') }}
+    runs-on: ${{ matrix.target == 'macos-aarch64' && 'macos-15' || 'ubuntu-22.04' }}
     timeout-minutes: 20
+    env:
+      OMNIX_BINARY: cli/terminal/target/release/omnix
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -65,8 +63,7 @@ jobs:
 
       - name: Build and verify the unified entry point
         env:
-          OMNIX_PYTHON: ${{ matrix.python }}
-          OMNIX_BINARY: ${{ matrix.binary }}
+          OMNIX_PYTHON: cli/engine/.venv/bin/python
         run: |
           cargo fmt --manifest-path cli/terminal/Cargo.toml --check
           cargo test --locked --manifest-path cli/terminal/Cargo.toml
@@ -80,8 +77,6 @@ jobs:
           grep -q "Omnix CLI" "$RUNNER_TEMP/omnix-tui-startup.txt"
 
       - name: Verify local clean-install bundle, PATH, upgrade and uninstall
-        env:
-          OMNIX_BINARY: ${{ matrix.binary }}
         run: |
           python packaging/verify-install.py \
             --binary "$OMNIX_BINARY" \

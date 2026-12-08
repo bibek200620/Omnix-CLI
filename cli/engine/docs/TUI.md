@@ -100,12 +100,14 @@ versioned JSON Lines bridge in `omnix_cli.bridge`. It loads recent conversation
 memory, project/model context and the command catalog at startup; streams output;
 supports cancellation and native terminal handoff; and displays collapsible,
 line-numbered changes to saved generated artifacts. The binary opens the TUI with no
-arguments and forwards existing subcommands to the Python engine. The Python console
-entry point remains available as a source-development fallback. Combined release
-assets are not published yet; target support and Python runtime requirements are
-documented in [`../../packaging/README.md`](../../packaging/README.md). Build from the
-repository with `cargo run --manifest-path cli/terminal/Cargo.toml` after installing the
-engine into `cli/engine/.venv/`.
+arguments and forwards existing subcommands to the Python engine. The published releases ship the
+native `omnix` entry point for macOS (Apple silicon) and Linux x86-64 (Ubuntu 22.04
+baseline); after installation, `omnix` opens the TUI and `omnix tui --plain` provides
+the linear mode. Target support and Python runtime requirements are documented in
+[`packaging/README.md`](../../../packaging/README.md). The Python console entry point
+remains available as a source-development fallback: build from the repository with
+`cargo run --manifest-path cli/terminal/Cargo.toml` after installing the engine into
+`cli/engine/.venv/`.
 
 ## Verification
 

@@ -47,13 +47,24 @@ Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and stable
 
 ## Start a workspace
 
+Try Omnix in a new temporary folder first. This runs right after installation
+with no provider credentials, and everything stays in the folder `mktemp -d`
+creates. The commands are chained with `&&`, so nothing runs outside that
+folder if a step fails:
+
 ```sh
-mkdir calculator
-cd calculator
-omnix init --project-name Calculator --description "A small calculator"
-omnix models
-omnix
+demo="$(mktemp -d)" \
+  && cd "$demo" \
+  && omnix init --project-name CafeDemo --description "Try Omnix locally" \
+  && omnix blueprint \
+  && omnix models \
+  && omnix
 ```
+
+`omnix blueprint` shows the sample project name and description, so you can
+confirm local state works before setting anything up. `omnix models` lists the
+model roles with `provider: <unset>`: model-backed commands stay off until you
+configure a provider, which is expected at this point.
 
 Before reinitializing an existing workspace, see [what `omnix init --force` resets and how to back up and restore it](docs/reset-workspace.md).
 
@@ -73,19 +84,22 @@ workspace. [Capture instructions](docs/assets/README.md).
 
 </details>
 
-Model-backed commands require provider credentials and a model for each role they
-use. For example, set `OPENAI_API_KEY` in your environment or local `.env`, then
-configure Master with a model available to your account:
+### Set up a provider
+
+The rest of this walkthrough makes provider requests. Model-backed commands
+require provider credentials and a model for each role they use. For example,
+set `OPENAI_API_KEY` in your environment or local `.env`, then configure Master
+with a model available to your account:
 
 ```sh
 omnix config --set "master=openai:<your-model-id>"
 omnix ping master
-omnix chat "Help me define the calculator's first milestone."
+omnix chat "Help me define the first milestone for this project."
 ```
 
-`ping` and `chat` make provider requests. Use `omnix models` to see role
-assignments and `omnix config --help` for configuration options. Linking an Omnix
-account is a separate setup step for workspace features.
+`ping` and `chat` contact the configured provider. Use `omnix models` to see
+role assignments and `omnix config --help` for configuration options. Linking an
+Omnix account is a separate setup step for workspace features.
 
 ## How Omnix handles work
 
@@ -108,6 +122,8 @@ engine validates and stores workspace state under `.project/`, including
 blueprints, task history, generated artifacts, and conversations. Master chat uses
 that context to discuss and record project goals and decisions. To run the
 engineering pipeline, use explicit workflow commands.
+
+If `omnix goals` has no active goals to show, it suggests a chat command to record one.
 
 ```mermaid
 flowchart TD
@@ -135,7 +151,7 @@ apply changes or run your application's tests.
 | Discuss or inspect project context | `omnix chat "message"`, `omnix memory`, `omnix goals`, `omnix decisions` |
 | Create and inspect architecture | `omnix architect`, `omnix blueprint` |
 | Plan and run engineering tasks | `omnix plan`, `omnix tasks`, `omnix execute TASK_ID`, `omnix execute-all`, `omnix execution` |
-| Integrate and inspect outputs | `omnix integrate`, `omnix integration`, `omnix artifacts`, `omnix artifacts --json`, `omnix artifact ARTIFACT_ID` |
+| Integrate and inspect outputs | `omnix integrate`, `omnix integration`, `omnix artifacts`, [`omnix artifacts --json`](docs/artifact-json.md), `omnix artifact ARTIFACT_ID` |
 | Check quality and repair issues | `omnix qa`, `omnix quality`, `omnix repair`, `omnix repairs` |
 | Run the complete pipeline | `omnix build "goal"`, `omnix build-status`, `omnix builds` |
 | Use a linked Omnix workspace | `omnix login`, `omnix link`, `omnix status`, `omnix issues list`, `omnix sessions history` |
@@ -158,7 +174,8 @@ The CLI has one command, `omnix`. For contributions, choose the area that owns t
 
 Read the [architecture notes](docs/architecture.md) and
 [contribution guide](CONTRIBUTING.md). Contributor pull requests to `main`
-require maintainer approval. Thank you to the [contributors](CONTRIBUTORS.md)
+require maintainer approval. Thank you to the
+[contributors](https://github.com/bibek200620/Omnix-CLI/blob/contributor-credits/CONTRIBUTORS.md)
 who have helped improve Omnix CLI. Report problems in
 [GitHub Issues](https://github.com/bibek200620/Omnix-CLI/issues) or follow the
 [security policy](SECURITY.md) for private reports. The project uses the

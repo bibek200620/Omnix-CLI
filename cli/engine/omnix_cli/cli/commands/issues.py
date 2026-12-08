@@ -40,12 +40,14 @@ def issues_command(
     workspace: Annotated[Path, typer.Option("--workspace", "-w", file_okay=False)] = Path("."),
 ) -> None:
     """Fetch GitHub issues synced to Omnix and link them to workspace records."""
+    if action == "sync" and not _is_repository(value):
+        raise typer.BadParameter(
+            "Use `omnix issues sync OWNER/REPOSITORY`, for example `omnix issues sync acme/app`."
+        )
     client: OmnixApi | None = None
     try:
         client = _api(workspace)
         if action == "sync":
-            if not value or "/" not in value:
-                raise typer.BadParameter("Use `omnix issues sync OWNER/REPOSITORY`.")
             query = urlencode({"repository": value, "state": state})
             result = client.request("POST", f"/github/sync?{query}", {})
             typer.echo(f"Synced {result.get('synced', 0)} GitHub issues from {value}.")
@@ -94,6 +96,14 @@ def issues_command(
     finally:
         if client is not None:
             client.close()
+
+
+def _is_repository(value: str | None) -> bool:
+    """Return True when value looks like OWNER/REPOSITORY."""
+    if not value:
+        return False
+    owner, separator, name = value.partition("/")
+    return bool(separator and owner.strip() and name.strip() and "/" not in name)
 
 
 def _api(workspace: Path) -> OmnixApi:

@@ -74,3 +74,43 @@ def test_models_command_prints_provider_assignments(tmp_path: Path) -> None:
     assert "frontend" in result.stdout
     assert "provider: google" in result.stdout
     assert "model: gemini-2.5-pro" in result.stdout
+
+
+def test_models_command_hints_at_config_when_no_roles_are_set(tmp_path: Path) -> None:
+    runner.invoke(app, ["init", "--workspace", str(tmp_path)])
+
+    result = runner.invoke(app, ["models", "--workspace", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "<unset>" in result.stdout
+    assert result.stdout.count("Run `omnix config --help`") == 1
+
+
+def test_models_command_drops_the_hint_once_a_role_is_set(tmp_path: Path) -> None:
+    runner.invoke(app, ["init", "--workspace", str(tmp_path)])
+    runner.invoke(
+        app,
+        [
+            "config",
+            "--workspace",
+            str(tmp_path),
+            "--set",
+            "frontend=google:gemini-2.5-pro",
+        ],
+    )
+
+    result = runner.invoke(app, ["models", "--workspace", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "Run `omnix config --help`" not in result.stdout
+
+
+def test_models_command_json_output_has_no_hint(tmp_path: Path) -> None:
+    runner.invoke(app, ["init", "--workspace", str(tmp_path)])
+
+    result = runner.invoke(app, ["models", "--workspace", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0
+    assert "Run `omnix config --help`" not in result.stdout
+    payload = json.loads(result.stdout)
+    assert payload == ModelsConfig.model_validate(payload).model_dump(mode="json")

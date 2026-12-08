@@ -50,15 +50,22 @@ def render_contributors(counts: Counter[str]) -> str:
     else:
         lines.extend(["| Contributor | Merged PRs |", "| --- | ---: |"])
         for login, count in sorted(counts.items(), key=lambda entry: (-entry[1], entry[0])):
-            lines.append(f"| [@{login}](https://github.com/{login}) | {count} |")
+            mention = f"[@{login}](https://github.com/{login})"
+            thanks = (
+                f"Thanks, {mention}, for your first contribution!"
+                if count == 1
+                else f"Thanks again, {mention}!"
+            )
+            lines.append(f"| {thanks} | {count} |")
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", help="GitHub repository as OWNER/REPO")
-    repository = parser.parse_args().repository
-    endpoint = f"repos/{repository}/pulls?state=closed&base=main&per_page=100"
+    parser.add_argument("--output", type=Path, default=Path("CONTRIBUTORS.md"))
+    args = parser.parse_args()
+    endpoint = f"repos/{args.repository}/pulls?state=closed&base=main&per_page=100"
     response = subprocess.run(
         ["gh", "api", "--paginate", "--slurp", endpoint],
         check=True,
@@ -66,8 +73,8 @@ def main() -> None:
         text=True,
     )
     pages = json.loads(response.stdout)
-    counts = contributor_counts((pull for page in pages for pull in page), repository)
-    Path("CONTRIBUTORS.md").write_text(render_contributors(counts), encoding="utf-8")
+    counts = contributor_counts((pull for page in pages for pull in page), args.repository)
+    args.output.write_text(render_contributors(counts), encoding="utf-8")
 
 
 if __name__ == "__main__":

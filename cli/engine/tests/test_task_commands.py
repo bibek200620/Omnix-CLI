@@ -96,3 +96,28 @@ def test_tasks_command_can_print_json(tmp_path: Path) -> None:
     payload = json.loads(result.stdout)
     assert payload["tasks"][0]["id"] == "task_001"
     assert payload["tasks"][0]["assigned_agent"] == "database"
+
+
+@pytest.mark.parametrize("title", ["", "   "])
+def test_tasks_add_rejects_blank_title_without_creating_record_file(
+    tmp_path: Path, title: str
+) -> None:
+    StateManager(tmp_path).init_project(project_name="CRM")
+
+    result = runner.invoke(app, ["tasks", "add", title, "--workspace", str(tmp_path)])
+
+    assert result.exit_code != 0
+    assert "Task title is required." in result.output
+    assert not (tmp_path / ".project" / "cli_records.json").exists()
+
+
+def test_tasks_add_saves_valid_title(tmp_path: Path) -> None:
+    StateManager(tmp_path).init_project(project_name="CRM")
+
+    result = runner.invoke(app, ["tasks", "add", "Write docs", "--workspace", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert "Saved local task" in result.output
+    assert "Write docs" in result.output
+    records = (tmp_path / ".project" / "cli_records.json").read_text(encoding="utf-8")
+    assert '"title": "Write docs"' in records

@@ -33,7 +33,9 @@ def decisions_command(
     if action is None:
         _list_decisions(state, local, workspace)
         return
-    if action == "add" and value:
+    if action == "add" and value is not None:
+        if not value.strip():
+            raise typer.BadParameter("Decision title is required.")
         record = local.add("decisions", value, description)
         typer.echo(f"Saved local decision {record['id']}: {record['title']}")
         return

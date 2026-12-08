@@ -7,17 +7,20 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: contributor-credits
   cancel-in-progress: false
 
 jobs:
-  update:
+  generate:
+    name: Generate contributor credits
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       # Refresh against the latest main when multiple merges queue runs.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -28,40 +31,56 @@ jobs:
       - name: Refresh the contributor list
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/update_contributors.py "$GITHUB_REPOSITORY"
+        run: >-
+          python3 .github/scripts/update_contributors.py "$GITHUB_REPOSITORY"
+          --output "$RUNNER_TEMP/CONTRIBUTORS.md"
 
-      - name: Check the contributor GitHub App configuration
-        id: app-config
-        env:
-          APP_CLIENT_ID: ${{ vars.CONTRIBUTORS_APP_CLIENT_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.CONTRIBUTORS_APP_PRIVATE_KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: contributor-credits
+          path: ${{ runner.temp }}/CONTRIBUTORS.md
+          if-no-files-found: error
+
+  publish:
+    name: Publish contributor credits
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: contributor-credits
+          path: ${{ runner.temp }}/contributor-credits
+
+      - name: Update the contributor-credits branch
         run: |
-          if [[ -n "$APP_CLIENT_ID" && -n "$APP_PRIVATE_KEY" ]]; then
-            echo 'configured=true' >> "$GITHUB_OUTPUT"
-          elif [[ -n "$(git status --porcelain -- CONTRIBUTORS.md)" ]]; then
-            echo '::error::Configure the contributor GitHub App as described in CONTRIBUTING.md.'
-            exit 1
+          branch=contributor-credits
+          ref="refs/heads/$branch"
+          if git ls-remote --exit-code origin "$ref" > /dev/null; then
+            git fetch --no-tags origin "$ref"
+            git switch --detach FETCH_HEAD
+          else
+            status=$?
+            if [[ "$status" != 2 ]]; then
+              exit "$status"
+            fi
+            git switch --orphan "$branch"
           fi
 
-      - name: Create a repository-scoped GitHub App token
-        if: steps.app-config.outputs.configured == 'true'
-        id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.CONTRIBUTORS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CONTRIBUTORS_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
+          install -m 644 "$RUNNER_TEMP/contributor-credits/CONTRIBUTORS.md" CONTRIBUTORS.md
+          git add -- CONTRIBUTORS.md
+          if git diff --cached --quiet; then
+            echo "Contributor credits are current."
+            exit 0
+          fi
 
-      - name: Open or update the contributor PR
-        if: steps.app-config.outputs.configured == 'true'
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          base: main
-          branch: automation/contributor-thanks
-          delete-branch: true
-          add-paths: CONTRIBUTORS.md
-          title: Update contributor credits
-          commit-message: 'docs: refresh contributor credits'
-          body: Refreshes the contributor thanks and merged pull request totals from GitHub history.
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'docs: refresh contributor credits'
+          git push origin "HEAD:$ref"

@@ -35,7 +35,9 @@ def tasks_command(
     if action is None:
         _list_tasks(state, local, workspace, output_json)
         return
-    if action == "add" and value:
+    if action == "add" and value is not None:
+        if not value.strip():
+            raise typer.BadParameter("Task title is required.")
         record = local.add("tasks", value, description)
         typer.echo(f"Saved local task {record['id']}: {record['title']}")
         return

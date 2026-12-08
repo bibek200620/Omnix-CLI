@@ -42,23 +42,20 @@ GitHub automatically requests a review from the maintainer when the PR is ready
 for review. Contributor PRs require one approving review before merge. Address
 review feedback and check the results of any GitHub Actions runs on your PR.
 
+The CLI package workflow runs the Linux smoke test on pull requests. It runs
+both Linux and macOS smoke tests on matching updates to `main` and on manual
+runs. The release workflow also verifies both native packages before upload.
+
 ## Contributor credits
 
-[Contributor credits](CONTRIBUTORS.md) count one PR per author for each pull
-request merged into `main`. When `main` updates, the workflow refreshes the full
-merge history and opens or updates a single documentation PR for review.
-Maintainer accounts listed in the generator, bots, and the credit update PRs are
-excluded.
+The [contributor credits](https://github.com/bibek200620/Omnix-CLI/blob/contributor-credits/CONTRIBUTORS.md)
+thank contributors for their first and later merged PRs and show each person's
+total. The workflow recounts PRs merged into `main`, excluding the designated
+maintainer accounts, bots, and earlier automated credit updates.
 
-The update PR uses a GitHub App identity so the code owner can review it.
-
-1. Register a [private GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
-   with webhooks disabled and **Contents** and **Pull requests** set to **Read and write**.
-2. Install the app on `Omnix-CLI` only. In the repository's Actions settings,
-   store its client ID in the variable `CONTRIBUTORS_APP_CLIENT_ID` and its
-   generated private key in the secret `CONTRIBUTORS_APP_PRIVATE_KEY`.
-3. Once the workflow is on `main`, run **Update contributor credits** from the
-   Actions tab to verify the installation.
+When `main` updates, GitHub Actions publishes the list to the `contributor-credits`
+branch using its built-in `GITHUB_TOKEN`. To refresh it manually, run **Update
+contributor credits** from the repository's **Actions** tab with `main` selected.
 
 ## Maintainer release checklist
 

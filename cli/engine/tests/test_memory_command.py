@@ -9,6 +9,19 @@ from omnix_cli.cli.main import app
 runner = CliRunner()
 
 
+def test_goals_command_suggests_next_step_for_empty_workspace(tmp_path: Path) -> None:
+    init_result = runner.invoke(
+        app, ["init", "--workspace", str(tmp_path), "--project-name", "Calculator"]
+    )
+    assert init_result.exit_code == 0, init_result.output
+
+    result = runner.invoke(app, ["goals", "--workspace", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert "No active goals yet." in result.stdout
+    assert 'omnix chat "Build a calculator"' in result.stdout
+
+
 def test_memory_goals_and_decisions_commands_display_persisted_state(
     tmp_path: Path,
 ) -> None:
