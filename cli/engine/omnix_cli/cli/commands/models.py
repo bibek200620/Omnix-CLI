@@ -48,9 +48,15 @@ def models_command(
 
 def _format_provider_models(models: ModelsConfig) -> str:
     sections: list[str] = []
+    configured = False
     for role in AgentRole:
         assignment = models.assignment_for(role)
         provider_name = assignment.provider if assignment and assignment.provider else "<unset>"
         model_name = assignment.model if assignment and assignment.model else "<unset>"
+        if provider_name != "<unset>" or model_name != "<unset>":
+            configured = True
         sections.append(f"{role.value}\nprovider: {provider_name}\nmodel: {model_name}")
-    return "\n\n".join(sections)
+    output = "\n\n".join(sections)
+    if not configured:
+        output += "\n\nRun `omnix config --help` to assign a provider and model to a role."
+    return output

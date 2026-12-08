@@ -46,9 +46,55 @@ and account credentials unchanged.
 
 ## Release verification
 
-Download an archive and `SHA256SUMS` from the same release. Verify the archive
-using the matching checksum entry. For releases with build attestations, verify provenance using
-`gh attestation verify ARCHIVE --repo bibek200620/Omnix-CLI`.
+Download the archive and `SHA256SUMS` from the same published release. These
+commands use `gh release view` to resolve one release tag, then download both
+files from that tag so a new release published between requests cannot mix the
+archive and checksum list.
+
+For a Mac with Apple silicon, run this in a shell with `gh`, `curl`, and
+`shasum` installed:
+
+```sh
+repo=bibek200620/Omnix-CLI && \
+tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) && \
+release="https://github.com/$repo/releases/download/$tag" && \
+archive=omnix-macos-aarch64.tar.gz && \
+curl -fLO "$release/$archive" && \
+curl -fLO "$release/SHA256SUMS" && \
+awk -v archive="$archive" '$2 == archive { print }' SHA256SUMS > "$archive.checksum" && \
+test -s "$archive.checksum" && \
+shasum -a 256 -c "$archive.checksum"
+```
+
+For Linux x86_64, use `sha256sum` instead:
+
+```sh
+repo=bibek200620/Omnix-CLI && \
+tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) && \
+release="https://github.com/$repo/releases/download/$tag" && \
+archive=omnix-linux-x86_64.tar.gz && \
+curl -fLO "$release/$archive" && \
+curl -fLO "$release/SHA256SUMS" && \
+awk -v archive="$archive" '$2 == archive { print }' SHA256SUMS > "$archive.checksum" && \
+test -s "$archive.checksum" && \
+sha256sum -c "$archive.checksum"
+```
+
+On success, the checksum utility prints `<archive>: OK` and exits with status
+zero. A changed or corrupted archive prints `FAILED` and returns a nonzero
+status; stop and download both files again from the same release tag. A matching
+checksum confirms the archive matches the checksum file. It does not identify
+who built the archive or prove its source.
+
+For provenance, verify the archive's GitHub build attestation when that release
+has one (the release workflow publishes attestations for its archive assets):
+
+```sh
+gh attestation verify "$archive" --repo "$repo"
+```
+
+Attestation verification checks the build provenance against the repository;
+it complements the checksum check and answers a different question.
 
 Maintainers can follow the [release checklist](../CONTRIBUTING.md#maintainer-release-checklist).
 The dispatch workflow builds and tests the archives on native runners, then

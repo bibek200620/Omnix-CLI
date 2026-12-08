@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -524,6 +525,64 @@ def test_build_status_without_report_fails(tmp_path: Path) -> None:
     assert "Build report not found" in result.output
 
 
+def test_builds_cli_truncates_text_output_and_keeps_full_json(tmp_path: Path) -> None:
+    sm = _initialized_state(tmp_path)
+    runs = [_history_entry(index) for index in range(1, 13)]
+    sm.save_build_history(BuildHistory(runs=runs))
+    runner = CliRunner()
+
+    text_result = runner.invoke(app, ["builds", "-w", str(tmp_path)])
+
+    assert text_result.exit_code == 0, text_result.output
+    assert "Total Builds:       12" in text_result.output
+    assert "Previous Runs (showing the latest 10 of 12):" in text_result.output
+    assert "build_0001" not in text_result.output
+    assert "build_0002" not in text_result.output
+    for index in range(3, 13):
+        assert f"build_{index:04d}" in text_result.output
+
+    json_result = runner.invoke(app, ["builds", "--json", "-w", str(tmp_path)])
+
+    assert json_result.exit_code == 0, json_result.output
+    payload = json.loads(json_result.output)
+    assert [run["run_id"] for run in payload["runs"]] == [
+        f"build_{index:04d}" for index in range(1, 13)
+    ]
+
+
+def test_builds_cli_empty_history(tmp_path: Path) -> None:
+    sm = _initialized_state(tmp_path)
+    sm.save_build_history(BuildHistory(runs=[]))
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["builds", "-w", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert "Total Builds:       0" in result.output
+    assert "No build runs recorded yet." in result.output
+    assert "showing the latest" not in result.output
+
+
+@pytest.mark.parametrize("run_count", [3, 10])
+def test_builds_cli_short_history_has_no_truncation_message(
+    tmp_path: Path, run_count: int
+) -> None:
+    sm = _initialized_state(tmp_path)
+    sm.save_build_history(
+        BuildHistory(runs=[_history_entry(index) for index in range(1, run_count + 1)])
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["builds", "-w", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert f"Total Builds:       {run_count}" in result.output
+    assert "\nPrevious Runs:\n" in result.output
+    assert "showing the latest" not in result.output
+    for index in range(1, run_count + 1):
+        assert f"build_{index:04d}" in result.output
+
+
 def _initialized_state(tmp_path: Path) -> StateManager:
     sm = StateManager(tmp_path)
     sm.init_project(project_name="CRM")
@@ -588,3 +647,20 @@ def _successful_report(run_id: str, goal: str) -> BuildReport:
         artifacts_generated=4,
     )
     return report
+
+
+def _history_entry(index: int) -> BuildHistoryEntry:
+    started_at = datetime(2026, 1, 1, 0, index, 0)
+    return BuildHistoryEntry(
+        run_id=f"build_{index:04d}",
+        goal=f"Build goal {index}",
+        started_at=started_at,
+        finished_at=started_at,
+        duration_seconds=1.25,
+        status=BuildStatus.COMPLETED,
+        outcome=BuildOutcome.SUCCESS,
+        quality_score=90 + (index % 5),
+        repair_cycles=0,
+        artifacts_generated=2,
+        completion_reason=BuildStopReason.QUALITY_THRESHOLD_REACHED,
+    )

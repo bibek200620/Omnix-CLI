@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from omnix_cli.cli.commands import issues
@@ -79,3 +81,24 @@ def test_issues_command_syncs_selected_repository(monkeypatch, tmp_path: Path) -
     assert result.exit_code == 0, result.output
     assert "Synced 1 GitHub issues" in result.output
     assert fake.requests[0][0:2] == ("POST", "/github/sync?repository=acme%2Fapp&state=all")
+
+
+@pytest.mark.parametrize("repository", [None, "acme", "acme/", "/app", "acme/app/extra"])
+def test_issues_sync_rejects_invalid_repository_before_connecting(
+    monkeypatch, tmp_path: Path, repository: str | None
+) -> None:
+    def fail_api(workspace: Path):
+        raise AssertionError("The Omnix client must not be created for invalid input.")
+
+    monkeypatch.setattr(issues, "_api", fail_api)
+    args = ["issues", "sync"] + ([repository] if repository is not None else [])
+
+    result = CliRunner().invoke(app, [*args, "--workspace", str(tmp_path)])
+
+    # Typer wraps the error box and adds ANSI colors on some CI runners, so compare
+    # the text without color codes, box characters, and line breaks.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    message = " ".join(plain.replace("│", " ").split())
+    assert result.exit_code == 2
+    assert "omnix issues sync OWNER/REPOSITORY" in message
+    assert "omnix issues sync acme/app" in message

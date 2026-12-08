@@ -149,6 +149,30 @@ def test_artifact_view_not_found(tmp_path: Path) -> None:
     result = runner.invoke(app, ["artifact", "missing", "-w", str(tmp_path)])
     assert result.exit_code == 1
     assert "Artifact 'missing' not found." in result.stderr
+    assert "Run `omnix artifacts --workspace" in result.stderr
+    assert str(tmp_path) in result.stderr
+    assert "to list available IDs." in result.stderr
+
+
+def test_artifact_view_not_found_hint_in_current_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _initialized_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["artifact", "missing"])
+    assert result.exit_code == 1
+    assert "Artifact 'missing' not found." in result.stderr
+    assert "Run `omnix artifacts` in this workspace to list available IDs." in result.stderr
+    assert "--workspace" not in result.stderr
+
+
+def test_artifact_view_not_found_hint_quotes_workspace_path(tmp_path: Path) -> None:
+    workspace = tmp_path / "my project"
+    workspace.mkdir()
+    _initialized_project(workspace)
+    result = runner.invoke(app, ["artifact", "missing", "-w", str(workspace)])
+    assert result.exit_code == 1
+    assert f"omnix artifacts --workspace '{workspace}'" in result.stderr
 
 
 def _initialized_project(tmp_path: Path) -> StateManager:

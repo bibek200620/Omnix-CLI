@@ -14,6 +14,8 @@ from omnix_cli.core.state_manager import StateManager
 from omnix_cli.orchestrator import AutonomousOrchestrator
 from omnix_cli.schemas.build import BuildConfig, BuildHistory, BuildOutcome, BuildReport
 
+_MAX_VISIBLE_RUNS = 10
+
 
 def build_command(
     goal: Annotated[str, typer.Argument(help="Autonomous project goal.")],
@@ -161,12 +163,18 @@ def builds_command(
         typer.echo("\nNo build runs recorded yet.")
         return
 
-    typer.echo("\nPrevious Runs:")
+    visible_runs = history.runs[-_MAX_VISIBLE_RUNS:]
+    if len(history.runs) > len(visible_runs):
+        typer.echo(
+            f"\nPrevious Runs (showing the latest {len(visible_runs)} of {len(history.runs)}):"
+        )
+    else:
+        typer.echo("\nPrevious Runs:")
     typer.echo(
         f"  {'Run ID':12} {'Status':10} {'Outcome':10} {'Score':>5} "
         f"{'Repairs':>7} {'Duration':>10}  Goal"
     )
-    for run in history.runs[-10:]:
+    for run in visible_runs:
         typer.echo(
             f"  {run.run_id:12} {run.status:10} {run.outcome:10} "
             f"{_score_text(run.quality_score):>5} {run.repair_cycles:>7} "
