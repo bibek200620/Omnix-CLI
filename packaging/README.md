@@ -61,12 +61,25 @@ omnix --version
 ```
 
 That fix lasts only for the current shell. To make it persistent, add the same
-`export` line to the startup file your shell reads: `~/.bashrc` for Bash, `~/.zshrc`
-for Zsh (create the file if it does not exist):
+`export` line to the startup file your shell reads — run only the command for
+your shell, Bash or Zsh (create the file if it does not exist):
 
 ```sh
+# Bash
 printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> ~/.bashrc
+
+# Zsh
 printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> ~/.zshrc
+```
+
+A Bash login shell — for example an `ssh` login session or a terminal configured
+to start one — reads `~/.bash_profile` (or `~/.profile`) instead of `~/.bashrc`,
+and may never load `~/.bashrc`. If that is your setup, put the same `export` line
+in the login profile too, or make the profile source `~/.bashrc`:
+
+```sh
+# Bash login shells
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> ~/.bash_profile
 ```
 
 Then open a new terminal and confirm the shell finds the launcher without a path:
