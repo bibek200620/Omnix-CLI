@@ -87,6 +87,28 @@ omnix chat "Help me define the calculator's first milestone."
 assignments and `omnix config --help` for configuration options. Linking an Omnix
 account is a separate setup step for workspace features.
 
+### Open an existing workspace
+
+To work with an existing initialized workspace without leaving its parent
+directory, pass `--workspace` with a quoted path. Place `--workspace` after a
+subcommand name (such as `omnix memory`), or pass it directly to `omnix` to open
+the terminal:
+
+```sh
+pwd
+omnix blueprint --workspace "my app"
+omnix memory --workspace "my app"
+omnix --workspace "my app"
+```
+
+`pwd` stays in the parent directory while Omnix reads `"my app/.project/"` with
+no provider keys required. Confirm it opened the intended workspace by checking
+the `Project Name` in `omnix blueprint`, the project summary in `omnix memory`,
+or the project details and workspace path in the terminal header and `/context`.
+You do not need to run `omnix init` again to open an existing workspace; if you
+are considering reinitializing one, read
+[the workspace reset guide](docs/reset-workspace.md) first.
+
 ## How Omnix handles work
 
 ```mermaid
