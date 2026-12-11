@@ -60,11 +60,35 @@ locked release build and frozen editable engine install.
 | First TUI `/blueprint` submission to output | 242.95 | 303.08 | 20 |
 | Repeated TUI `/blueprint` submission to output | 243.07 | 303.38 | 20 |
 
-## macOS Apple silicon follow-up
+## macOS Apple silicon
 
-The same 20-trial Calculator benchmark is queued on a `macos-15` runner with an
-explicit arm64 check. Results will be available in the benchmark job log.
-[Apple silicon benchmark run](https://github.com/nikhi20-900/Omnix-CLI/actions/runs/48854843709)
+Omnix 0.2.0 at `afb15f7585feae2764542198015a480a53a7d89b`. The GitHub-hosted
+`macos-15` runner used the `macos-15-arm64` image `20261207.0585.1` and reported
+an Apple M1 (Virtual) CPU on macOS 15.8.3 (build `24H241`), `arm64`.
+
+The benchmark used CPython 3.12.10, uv 0.11.22, and
+`rustc 1.100.1 (20ddd0171 2026-11-25)` from the stable `aarch64-apple-darwin`
+toolchain. The native launcher was built with `cargo +stable build --locked --release`
+and the editable Python engine used `uv sync --frozen --extra dev`.
+The benchmark used 20 trials per scenario.
+[Successful Apple silicon benchmark job (attempt 3)](https://github.com/nikhi20-900/Omnix-CLI/actions/runs/48854843709/job/150271928112)
+
+| Scenario | Median (ms) | p95 (ms) | n |
+| --- | ---: | ---: | ---: |
+| omnix --version | 420.80 | 515.90 | 20 |
+| direct engine --version | 410.63 | 881.52 | 20 |
+| omnix models | 440.80 | 567.56 | 20 |
+| direct engine models | 406.20 | 514.68 | 20 |
+| omnix blueprint | 399.16 | 535.60 | 20 |
+| direct engine blueprint | 397.40 | 513.73 | 20 |
+| Python process only | 35.83 | 48.39 | 20 |
+| Python process + CLI import | 396.67 | 592.58 | 20 |
+| Version-only Python prototype | 38.67 | 73.26 | 20 |
+| Models read + validation in process | 0.49 | 0.95 | 20 |
+| Blueprint read + validation in process | 0.24 | 0.38 | 20 |
+| Native TUI launch to slash catalog | 410.73 | 613.53 | 20 |
+| TUI /blueprint first submission to output | 378.98 | 515.65 | 20 |
+| TUI /blueprint repeated submission to output | 374.03 | 560.71 | 20 |
 
 ## What the measurements show
 
