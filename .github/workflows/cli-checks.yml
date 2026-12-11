@@ -59,22 +59,50 @@ jobs:
       - run: cargo +stable build --locked --release --manifest-path cli/terminal/Cargo.toml
       - name: Verify the native Windows launcher
         run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           $env:OMNIX_PYTHON = (Resolve-Path cli/engine/.venv/Scripts/python.exe).Path
-          & cli/terminal/target/release/omnix.exe --version
+          $launcher = (Resolve-Path cli/terminal/target/release/omnix.exe).Path
+          & $launcher --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & cli/terminal/target/release/omnix.exe --help
+          & $launcher --help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $workspace = Join-Path $env:RUNNER_TEMP "Omnix Projects/Café"
-          & cli/terminal/target/release/omnix.exe init --workspace $workspace --project-name "Windows smoke"
+          $workspace = Join-Path (Join-Path $env:RUNNER_TEMP "Omnix Projects") "Café"
+          $projectName = "Café workspace smoke"
+          & $launcher init --workspace "$workspace" --project-name "$projectName"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $blueprintPath = Join-Path $workspace ".project/project.blueprint.json"
           if (-not (Test-Path -LiteralPath $blueprintPath -PathType Leaf)) {
             throw "Expected blueprint was not created at $blueprintPath"
           }
           $blueprint = Get-Content -LiteralPath $blueprintPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
-          if ($blueprint.project_name -cne "Windows smoke") {
-            throw "Expected project_name 'Windows smoke' in $blueprintPath; got '$($blueprint.project_name)'"
+          if ($blueprint.project_name -cne $projectName) {
+            throw "Expected project_name '$projectName' in $blueprintPath. Got '$($blueprint.project_name)'."
           }
           Write-Host "Verified blueprint path and project_name: $blueprintPath"
-          & cli/terminal/target/release/omnix.exe blueprint --workspace $workspace
-          exit $LASTEXITCODE
+
+          $commands = @('/blueprint', '/exit')
+          $explicit = $commands | & $launcher tui --plain --workspace "$workspace"
+          if ($LASTEXITCODE -ne 0 -or $explicit -cnotcontains $projectName -or
+              $explicit -cnotcontains 'Command exited with status 0.') {
+            throw "Could not reopen the blueprint through --workspace. Output: $explicit"
+          }
+          Push-Location -LiteralPath $workspace
+          try {
+            $implicit = $commands | & $launcher tui --plain
+            if ($LASTEXITCODE -ne 0) { throw "Could not reopen from the workspace. Output: $implicit" }
+          } finally {
+            Pop-Location
+          }
+          if (($implicit -join "`n") -cne ($explicit -join "`n")) {
+            throw "Opening from the workspace produced different output. Output: $implicit"
+          }
+          Write-Host "Both launch methods reopened the '$projectName' blueprint."
+
+          $missing = Join-Path $workspace "Missing Café"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $errorText = & $launcher tui --plain --workspace "$missing" 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0 -or -not $errorText.Contains("Could not open workspace '$missing'")) {
+            throw "Expected a startup error naming '$missing'. Output: $errorText"
+          }
+          Write-Host "Invalid launch reported the supplied path: $missing"
+          exit 0
