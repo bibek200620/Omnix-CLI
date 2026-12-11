@@ -21,8 +21,8 @@ interactive prompt; existing explicit commands and their JSON output remain supp
 - A persistent composer sits below the transcript. The optional context panel uses
   a rail at 110 columns and a separate view at narrower widths.
 - The command catalog is anchored immediately above the composer, with at most eight
-  suggestions visible. Longer results scroll with Up/Down, without leaving a gap
-  between the final suggestion and the input.
+  suggestions visible. Up/Down scrolls longer results. The highlighted command stays
+  visible when the catalog scrolls or the terminal height changes.
 - Terminal-default colors are the default theme. `/theme blue` and `/theme white`
   (`light` is a white alias) remain optional. Black and monochrome modes are also
   available. The composer uses a native blinking block cursor. `NO_COLOR` disables
