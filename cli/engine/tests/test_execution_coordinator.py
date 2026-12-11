@@ -357,6 +357,35 @@ def test_coordinator_failed_task_marks_dependents_skipped(tmp_path: Path) -> Non
     assert report.skipped_tasks == 1
     assert report.completed_tasks == 0
     assert report.status == ExecutionRunStatus.FAILED
+    assert [result.status for result in sm.load_execution_report().task_results] == [
+        TaskExecutionStatus.FAILED,
+        TaskExecutionStatus.SKIPPED,
+    ]
+    assert [task.status for task in sm.load_tasks().tasks] == [TaskStatus.BLOCKED] * 2
+
+    retried = asyncio.run(ExecutionCoordinator(sm, worker_pool=_pool()).execute_all())
+    assert retried.status == ExecutionRunStatus.SUCCESS
+    assert [task.status for task in sm.load_tasks().tasks] == [TaskStatus.COMPLETED] * 2
+
+
+def test_coordinator_preserves_a_plan_edit_made_during_execution(tmp_path: Path) -> None:
+    sm = _sm(tmp_path)
+    task = _task("original")
+    sm.save_tasks(TaskPlan(tasks=[task]))
+    edited = task.model_copy(update={"description": "Changed while the earlier task ran"})
+    updated_plan = TaskPlan(tasks=[edited, _task("new")])
+
+    class EditingWorker(MockWorkerAgent):
+        async def execute_task(self, task: TaskDefinition) -> _FakeAgentResult:
+            sm.save_tasks(updated_plan)
+            return await super().execute_task(task)
+
+    pool = WorkerPool({"backend": EditingWorker("backend")})
+    coordinator = ExecutionCoordinator(sm, worker_pool=pool)
+    report = asyncio.run(coordinator.execute_all())
+
+    assert report.completed_tasks == 1
+    assert sm.load_tasks() == updated_plan
 
 
 def test_coordinator_partial_success(tmp_path: Path) -> None:

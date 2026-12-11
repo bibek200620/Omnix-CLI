@@ -28,7 +28,13 @@ from omnix_cli.schemas.execution import (
     TaskExecutionResult,
     TaskExecutionStatus,
 )
-from omnix_cli.schemas.tasks import TaskDefinition
+from omnix_cli.schemas.tasks import TaskDefinition, TaskStatus
+
+_PLANNED_STATUS_BY_RESULT = {
+    TaskExecutionStatus.COMPLETED: TaskStatus.COMPLETED,
+    TaskExecutionStatus.FAILED: TaskStatus.BLOCKED,
+    TaskExecutionStatus.SKIPPED: TaskStatus.BLOCKED,
+}
 
 
 class ExecutionCoordinator:
@@ -83,6 +89,7 @@ class ExecutionCoordinator:
                 ),
                 report,
                 project_name,
+                task_index={},
             )
             return report
 
@@ -145,7 +152,7 @@ class ExecutionCoordinator:
         report = self._build_report(
             project_name, run_id, started_at, finished_at, plan, all_results
         )
-        self._persist(plan, report, project_name)
+        self._persist(plan, report, project_name, task_index=task_index)
         return report
 
     # ------------------------------------------------------------------
@@ -239,10 +246,14 @@ class ExecutionCoordinator:
         plan: ExecutionPlan,
         report: ExecutionReport,
         project_name: str,
+        *,
+        task_index: dict[str, TaskDefinition],
     ) -> None:
-        """Save plan, report, and append to history."""
+        """Save execution results, update the task plan, and append to history."""
         self.state_manager.save_execution_plan(plan)
         self.state_manager.save_execution_report(report)
+        if report.task_results:
+            self._save_task_statuses(task_index, report.task_results)
 
         # Load or init history
         try:
@@ -262,3 +273,28 @@ class ExecutionCoordinator:
         )
         history.runs.append(entry)
         self.state_manager.save_execution_history(history)
+
+    def _save_task_statuses(
+        self,
+        scheduled: dict[str, TaskDefinition],
+        results: list[TaskExecutionResult],
+    ) -> None:
+        outcomes = {
+            result.task_id: _PLANNED_STATUS_BY_RESULT[result.status]
+            for result in results
+            if result.status in _PLANNED_STATUS_BY_RESULT
+        }
+        task_plan = self.state_manager.load_tasks()
+        changed = False
+        for task in task_plan.tasks:
+            status = outcomes.get(task.id)
+            original = scheduled.get(task.id)
+            if status is None or status == task.status or original is None:
+                continue
+            # An execution result belongs to the task definition that was run.
+            if task.model_copy(update={"status": original.status}) != original:
+                continue
+            task.status = status
+            changed = True
+        if changed:
+            self.state_manager.save_tasks(task_plan)
