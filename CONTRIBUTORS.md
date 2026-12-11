@@ -8,8 +8,8 @@ the pull requests they authored that merged into `main`.
 | Contributor | Merged PRs |
 | --- | ---: |
 | Thanks again, [@ishkej](https://github.com/ishkej)! | 9 |
+| Thanks again, [@nikhi20-900](https://github.com/nikhi20-900)! | 4 |
 | Thanks again, [@aaditya1305](https://github.com/aaditya1305)! | 3 |
-| Thanks again, [@nikhi20-900](https://github.com/nikhi20-900)! | 3 |
 | Thanks again, [@yaswanth-15](https://github.com/yaswanth-15)! | 2 |
 | Thanks, [@abdulrehman1978](https://github.com/abdulrehman1978), for your first contribution! | 1 |
 | Thanks, [@amirplop](https://github.com/amirplop), for your first contribution! | 1 |
