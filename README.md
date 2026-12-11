@@ -70,6 +70,20 @@ confirm local state works before setting anything up. `omnix models` lists the
 model roles with `provider: <unset>`: model-backed commands stay off until you
 configure a provider, which is expected at this point.
 
+### Open an existing workspace from its parent directory
+
+You do not have to `cd` into a project before using it. This disposable example creates a folder whose name contains a space, initializes its local state, and then reads that state while you remain in the parent directory:
+
+```sh
+mkdir -p "Calculator Project"
+omnix init --workspace "./Calculator Project" --project-name "Calculator" --description "A small calculator"
+pwd
+ls -la "./Calculator Project/.project"
+omnix memory --workspace "./Calculator Project"
+```
+
+`pwd` still shows the parent directory. The `init` output names the selected `.project` directory, and `memory` displays the goals, decisions, conversations, and known issues saved there. These commands use local workspace data and do not need provider credentials. For a workspace that is already initialized, skip the `mkdir` and `init` lines and run the remaining commands from its parent directory.
+
 Before reinitializing an existing workspace, see [what `omnix init --force` resets and how to back up and restore it](docs/reset-workspace.md).
 
 Inside the terminal, type `/` to find commands. Use the arrow keys to select a
