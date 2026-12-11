@@ -1421,6 +1421,13 @@ fn run_plain(workspace: PathBuf) -> io::Result<()> {
                     patches.push(patch);
                 }
                 "context" => bridge.context = event.context.unwrap_or_default(),
+                "session" => {
+                    if let Some(message) = event.message {
+                        println!("{}", clean_terminal_text(&message));
+                    }
+                    patches.clear();
+                    break;
+                }
                 "handoff" => {
                     let status = run_handoff(&event.argv, &workspace)?;
                     println!(

@@ -18,6 +18,7 @@ import pyte
 import pytest
 
 from omnix_cli.core.state_manager import StateManager
+from omnix_cli.schemas.memory import ConversationEntry, ConversationRole
 from omnix_cli.tui.runner import command_environment
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX PTY integration coverage")
@@ -157,7 +158,7 @@ def terminal(workspace: Path, columns: int, rows: int, theme: str = "slate") -> 
 
 
 @pytest.fixture
-def native_terminal(tmp_path: Path) -> Iterator[Terminal]:
+def native_cli(tmp_path: Path) -> tuple[str, dict[str, str]]:
     binary = os.environ.get("OMNIX_NATIVE_BINARY")
     if not binary:
         pytest.skip("Set OMNIX_NATIVE_BINARY to the built Rust omnix executable")
@@ -168,9 +169,54 @@ def native_terminal(tmp_path: Path) -> Iterator[Terminal]:
         "OMNIX_PYTHON": os.path.abspath(os.environ.get("OMNIX_PYTHON", sys.executable)),
         "PYTHONUTF8": "1",
     }
-    with launch_terminal(tmp_path, 120, 36, [str(Path(binary).resolve())], env) as ui:
+    return str(Path(binary).resolve()), env
+
+
+@pytest.fixture
+def native_terminal(tmp_path: Path, native_cli: tuple[str, dict[str, str]]) -> Iterator[Terminal]:
+    binary, env = native_cli
+    with launch_terminal(tmp_path, 120, 36, [binary], env) as ui:
         ui.wait(lambda: "Omnix CLI" in ui.text, description="Native terminal startup")
         yield ui
+
+
+def test_native_plain_session_commands_return_to_prompt(
+    tmp_path: Path, native_cli: tuple[str, dict[str, str]]
+) -> None:
+    state = StateManager(tmp_path)
+    state.init_project(project_name="Plain sessions")
+
+    binary, env = native_cli
+    with launch_terminal(tmp_path, 120, 36, [binary, "tui", "--plain"], env) as ui:
+        ui.wait(lambda: "Omnix CLI" in ui.text, description="Plain terminal startup")
+        ui.send(b"/resume\r")
+        ui.wait(lambda: "No previous conversation is available to resume." in ui.text)
+        ui.send(b"/help\r")
+        help_message = "Enter sends a message or runs a command."
+        ui.wait(lambda: help_message in ui.text, description="Help after empty resume")
+
+        memory = state.load_memory()
+        memory.conversations = [
+            ConversationEntry(role=ConversationRole.USER, content="Sample conversation")
+        ]
+        state.save_memory(memory)
+        for index, (command, message) in enumerate(
+            [
+                (b"/new", "New conversation started. The previous conversation is saved."),
+                (b"/resume", "Resumed conversation: Sample conversation"),
+            ],
+            start=2,
+        ):
+            ui.send(command + b"\r")
+            ui.wait(lambda message=message: message in ui.text, description=message)
+            ui.send(b"/help\r")
+            ui.wait(
+                lambda index=index: ui.text.count(help_message) == index,
+                description=f"Help after {message}",
+            )
+        ui.send(b"/exit\r")
+        assert ui.wait_for_exit() == 0
+    assert state.load_memory().conversations == memory.conversations
 
 
 @pytest.mark.parametrize("columns,rows", [(120, 36), (80, 24), (60, 20), (40, 16)])
