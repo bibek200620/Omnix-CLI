@@ -100,3 +100,31 @@ Maintainers can follow the [release checklist](../CONTRIBUTING.md#maintainer-rel
 The dispatch workflow builds and tests the archives on native runners, then
 attaches them, the standalone Python distributions, the installer, and checksums
 to the draft. CI verifies the installer lifecycle independently for pull requests.
+
+## Build a Windows x64 test ZIP
+
+On Windows x64, use PowerShell with Python 3.12+, uv, and stable Rust. From the
+repository root in a clean checkout, build the release inputs and create the ZIP.
+Use the same version for the Python wheel and native launcher.
+
+```powershell
+uv build --wheel --out-dir dist cli/engine
+uv export --directory cli/engine --locked --no-dev --no-emit-project --format requirements.txt --output-file ../../dist/requirements.txt
+cargo build --locked --release --manifest-path cli/terminal/Cargo.toml
+$archive = 'omnix-windows-x86_64.zip'
+python packaging/create-bundle.py --binary cli/terminal/target/release/omnix.exe --wheel-dir dist --requirements dist/requirements.txt --target windows-x86_64 --output "dist/$archive"
+$digest = (Get-FileHash -LiteralPath "dist/$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
+"$digest  $archive" | Set-Content -Encoding ascii dist/SHA256SUMS
+```
+
+The ZIP has a flat layout. `omnix.exe`, the engine wheel,
+`requirements.txt`, `LICENSE`, and an internal `SHA256SUMS` are all at its
+root. The separate `dist/SHA256SUMS` records the ZIP's digest using the same
+two-space separator as the existing release assets. A release can use that entry
+alongside those for its other assets.
+
+Compare the downloaded ZIP's SHA-256 digest with the entry in the external
+checksum file before running `Expand-Archive`. The internal checksum list
+covers the extracted files. The [PowerShell installer](https://github.com/bibek200620/Omnix-CLI/issues/29)
+and [release attachment](https://github.com/bibek200620/Omnix-CLI/issues/36) are
+tracked separately.
