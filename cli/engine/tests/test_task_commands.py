@@ -75,9 +75,9 @@ def test_tasks_command_displays_persisted_task_plan(tmp_path: Path) -> None:
     result = runner.invoke(app, ["tasks", "--workspace", str(tmp_path)])
 
     assert result.exit_code == 0
-    assert "[HIGH] [PENDING] Create Contact Schema" in result.stdout
+    assert "[HIGH] [PENDING] Create Contact Schema [task_001]" in result.stdout
     assert "Agent: database" in result.stdout
-    assert "[HIGH] [PENDING] Create Contact API" in result.stdout
+    assert "[HIGH] [PENDING] Create Contact API [task_002]" in result.stdout
     assert "Depends On: Create Contact Schema" in result.stdout
 
 

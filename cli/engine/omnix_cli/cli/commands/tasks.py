@@ -144,7 +144,7 @@ def _format_tasks(task_plan: TaskPlan) -> str:
 
 def _format_task(task: TaskDefinition, title_by_id: dict[str, str]) -> str:
     lines = [
-        f"[{task.priority.value.upper()}] [{task.status.value.upper()}] {task.title}",
+        f"[{task.priority.value.upper()}] [{task.status.value.upper()}] {task.title} [{task.id}]",
         f"Agent: {task.assigned_agent.value}",
     ]
     if task.dependencies:

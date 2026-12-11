@@ -166,6 +166,7 @@ apply changes or run your application's tests.
 | Use a linked Omnix workspace | `omnix login`, `omnix link`, `omnix status`, `omnix issues list`, `omnix sessions history` |
 | Manage a terminal conversation | `/new`, `/resume`, `/context`, `/changes`, `/exit` |
 
+Copy a task ID from `omnix tasks` to run it with `omnix execute TASK_ID`.
 Run `omnix COMMAND --help` for flags and examples. The
 [terminal reference](cli/engine/docs/TUI.md) covers shortcuts and the
 [Omnix integration contract](cli/engine/docs/omnix-integration-v1.md) covers linked
