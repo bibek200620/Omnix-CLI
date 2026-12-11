@@ -12,6 +12,10 @@ and a quality report from your terminal.
 
 </div>
 
+## Part of the Omnix ecosystem
+
+Omnix CLI runs AI-assisted engineering workflows locally. Link it to the [hosted Omnix workspace](https://www.omni-x.co.in/) to publish selected tasks and decisions. You can also launch it from [Omnix App](https://github.com/bibek200620/Omnix-App) in a paired [Omux](https://github.com/bibek200620/omux) terminal on your Mac. [Explore the Omnix ecosystem](https://www.omni-x.co.in/ecosystem).
+
 ![Omnix CLI welcome screen with the blue OX logo in a fresh workspace](docs/assets/omnix-welcome.png)
 
 ## Install
