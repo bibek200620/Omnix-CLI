@@ -6,9 +6,10 @@ interactive prompt; existing explicit commands and their JSON output remain supp
 
 ## Entry points and layout
 
-- `omnix` opens the TUI in an interactive terminal; redirected invocation shows help.
+- `omnix` opens the native TUI in an interactive terminal. With redirected
+  input or output, it shows help unless linear mode is selected.
 - `omnix tui --workspace PATH` opens an explicit workspace.
-- `omnix chat` opens the same interface when used interactively without a message.
+- `omnix chat` opens the Python terminal when used interactively without a message.
 - `omnix tui --plain` provides a linear, unstyled session for assistive technology,
   limited terminals and readable scrollback. `TERM=dumb` selects it automatically.
 - The welcome mark uses block glyphs, never the app PNG. First input or output hides
@@ -23,23 +24,23 @@ interactive prompt; existing explicit commands and their JSON output remain supp
 - The command catalog is anchored immediately above the composer, with at most eight
   suggestions visible. Longer results scroll with Up/Down, without leaving a gap
   between the final suggestion and the input.
-- Terminal-default colors are the default theme. `/theme blue` and `/theme white`
-  (`light` is a white alias) remain optional. Black and monochrome modes are also
-  available. The composer uses a native blinking block cursor. `NO_COLOR` disables
-  semantic colors, and an ASCII fallback supports terminals without block glyphs.
+- The native frontend follows terminal colors and uses a blinking block cursor.
+  `NO_COLOR` disables semantic colors. Set `OMNIX_ASCII=1` for the ASCII fallback.
+  To use the Python frontend with a theme, run `omnix tui --theme blue`.
+  In that frontend, use commands such as `/theme white` to switch themes.
 
 ## Commands and supporting views
 
 The catalog is derived from the registered Typer command tree, including session
-subcommands, so it cannot advertise unimplemented actions. Setup, model assignment,
-memory, blueprint, task, artifact, integration, QA, repair, build, history and account
-views invoke the existing handlers. They retain the handlers' validation and product
-boundaries. Typing a normal message invokes Master chat, not specialist dispatch.
+subcommands. Setup, model assignment, memory, blueprint, task, artifact, integration,
+QA, repair, build, history and account views invoke the existing handlers. They
+retain the handlers' validation and product boundaries. Typing a normal message
+invokes Master chat, not specialist dispatch.
 
-Local UI commands provide help, context, change expansion, theme selection, conversation
-creation/resumption and exit. They are labelled separately from project commands. A
-leading `//` escapes an absolute path into a chat message. Slashes within normal messages
-remain literal.
+Local UI commands provide help, context, change expansion, conversation
+creation/resumption and exit. The Python frontend also provides `/theme`. Local
+controls are labelled separately from project commands. A leading `//` escapes an
+absolute path into a chat message. Slashes within normal messages remain literal.
 
 ## Keyboard contract
 
@@ -47,7 +48,8 @@ remain literal.
   descriptions. Up/Down moves through results, keeping the selected item visible.
   Enter or Tab inserts a command; a second Enter executes it. Escape dismisses and
   restores the pre-catalog draft. Removing `/` also closes the catalog immediately.
-  A blank catalog lists 33 registered CLI actions and seven local controls.
+  With an empty filter, the catalog lists the registered CLI actions and the
+  active frontend's local controls.
 - `/new` archives the active conversation and clears only conversation history;
   long-term goals, decisions and other project memory stay intact. `/resume` restores
   the most recently saved prior conversation. Archives are stored under
@@ -58,8 +60,9 @@ remain literal.
 - Enter sends; Shift+Return inserts a newline. Ctrl+J remains a fallback for terminals
   that do not report modified Enter. With an empty composer, Up/Down scroll the
   transcript; Ctrl+P/Ctrl+N browse submitted input history. Mouse-wheel scrolling
-  also moves the transcript. Editing supports normal cursor movement, Unicode, paste,
-  selection and history through prompt_toolkit.
+  also moves the transcript. The native composer moves and deletes whole Unicode
+  characters, including combining sequences. The Python frontend uses
+  `prompt_toolkit` for editing and selection.
 - Tab/Shift+Tab moves focus between available regions. PageUp/PageDown scrolls the
   transcript by displayed rows, including wrapped text. At the bottom, the newest
   text stays visible as it arrives. Output does not move focus away from the composer.
@@ -94,7 +97,7 @@ tests ran or an application was deployed. Provider/model labels reflect local
 configuration, not a verified live connection. Credential storage and account
 authorization remain in the existing integration code.
 
-## Rust frontend migration
+## Native frontend and Python fallback
 
 The Rust `omnix` binary uses the same registered Python command handlers via the
 versioned JSON Lines bridge in `omnix_cli.bridge`. It loads recent conversation
@@ -104,11 +107,15 @@ line-numbered changes to saved generated artifacts. The binary opens the TUI wit
 arguments and forwards existing subcommands to the Python engine. The published releases ship the
 native `omnix` entry point for macOS (Apple silicon) and Linux x86-64 (Ubuntu 22.04
 baseline); after installation, `omnix` opens the TUI and `omnix tui --plain` provides
-the linear mode. Target support and Python runtime requirements are documented in
-[`packaging/README.md`](../../../packaging/README.md). The Python console entry point
-remains available as a source-development fallback: build from the repository with
-`cargo run --manifest-path cli/terminal/Cargo.toml` after installing the engine into
-`cli/engine/.venv/`.
+the linear mode. For release targets and Python runtime requirements, see the
+[packaging guide](../../../packaging/README.md). To build the native frontend from a
+checkout, follow the [source build instructions](../../../README.md#build-from-source).
+
+To run the Python terminal from the repository root, pass the path to your workspace.
+
+```sh
+uv run --project cli/engine --frozen omnix tui --workspace "/path/to/workspace"
+```
 
 ## Verification
 
