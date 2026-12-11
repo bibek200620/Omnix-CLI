@@ -7,9 +7,7 @@ import json
 import os
 import shlex
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
 import typer
 from prompt_toolkit.application import Application, run_in_terminal
@@ -42,7 +40,6 @@ from omnix_cli import __version__
 from omnix_cli.core.exceptions import OmnixError
 from omnix_cli.core.state_manager import StateManager
 from omnix_cli.integrations.omnix_auth import CredentialStore, OmnixAuthError
-from omnix_cli.schemas.memory import ConversationEntry
 from omnix_cli.tui.catalog import Command, command_path, commands_for, matches
 from omnix_cli.tui.presentation import (
     THEMES,
@@ -57,6 +54,7 @@ from omnix_cli.tui.presentation import (
     theme_style,
 )
 from omnix_cli.tui.runner import CommandRunner, needs_terminal, run_terminal_command
+from omnix_cli.tui.sessions import change_session
 
 HELP = (
     "Enter Send / Run     Shift+Return Newline     / Commands\n"
@@ -595,8 +593,8 @@ class TerminalApp:
                 self.app.layout.focus(self.transcript)
         elif command.name in {"new", "resume"}:
             try:
-                message, resumed = self._change_session(self.workspace, command.name)
-                if command.name == "resume" and not resumed:
+                message, resumed = change_session(StateManager(self.workspace), command.name)
+                if resumed is None:
                     self.hint = message
                     return
                 if command.name == "new":
@@ -692,88 +690,6 @@ class TerminalApp:
             self.hint = self.default_hint
             self._refresh_transcript()
 
-    @staticmethod
-    def _change_session(
-        workspace: Path, action: str
-    ) -> tuple[str, list[ConversationEntry]]:
-        state = StateManager(workspace)
-        memory = state.load_memory()
-        session_dir = state.project_dir / "tui_sessions"
-        active_path = session_dir / "active.json"
-        try:
-            active_id = json.loads(active_path.read_text(encoding="utf-8")).get("id")
-        except (OSError, ValueError, AttributeError):
-            active_id = None
-        has_archives = any(path != active_path for path in session_dir.glob("*.json"))
-        if memory.conversations and not has_archives:
-            TerminalApp._save_session(
-                session_dir,
-                f"legacy-{uuid4()}",
-                memory.conversations,
-            )
-        if not isinstance(active_id, str):
-            active_id = str(uuid4())
-            TerminalApp._write_session_json(active_path, {"id": active_id})
-
-        if memory.conversations:
-            TerminalApp._save_session(session_dir, active_id, memory.conversations)
-
-        if action == "new":
-            memory.conversations = []
-            state.save_memory(memory)
-            TerminalApp._write_session_json(active_path, {"id": str(uuid4())})
-            return "New conversation started. The previous conversation is saved.", []
-
-        sessions = []
-        if session_dir.exists():
-            for path in session_dir.glob("*.json"):
-                if path == active_path:
-                    continue
-                try:
-                    session = json.loads(path.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    continue
-                if session.get("id") != active_id and isinstance(
-                    session.get("conversations"), list
-                ):
-                    sessions.append(session)
-        sessions.sort(key=lambda item: str(item.get("updated_at", "")), reverse=True)
-        if not sessions:
-            return "No previous conversation is available to resume.", []
-        session = sessions[0]
-        restored = [ConversationEntry.model_validate(item) for item in session["conversations"]]
-        memory.conversations = restored
-        state.save_memory(memory)
-        TerminalApp._write_session_json(active_path, {"id": session["id"]})
-        title = session.get("title") or "Untitled conversation"
-        return f"Resumed conversation: {title}", restored
-
-    @classmethod
-    def _save_session(
-        cls, session_dir: Path, session_id: str, conversations: list[ConversationEntry]
-    ) -> None:
-        first_user = next((item.content for item in conversations if item.role.value == "user"), "")
-        title = first_user.splitlines()[0][:72] if first_user else "Untitled conversation"
-        cls._write_session_json(
-            session_dir / f"{session_id}.json",
-            {
-                "id": session_id,
-                "title": title,
-                "updated_at": datetime.now(UTC).isoformat(),
-                "conversations": [item.model_dump(mode="json") for item in conversations],
-            },
-        )
-
-    @staticmethod
-    def _write_session_json(path: Path, payload: dict[str, object]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        temporary.replace(path)
-
     def run(self) -> None:
         self.app.run()
 
@@ -806,7 +722,7 @@ def run_plain(group: TyperGroup, workspace: Path) -> None:
                 typer.echo("Linear mode uses your terminal defaults without added colors.")
             elif command.name in {"new", "resume"}:
                 try:
-                    message, _ = TerminalApp._change_session(workspace, command.name)
+                    message, _ = change_session(StateManager(workspace), command.name)
                     typer.echo(message)
                 except (OSError, ValueError, OmnixError) as exc:
                     typer.echo(f"Failed /{command.name}: {clean(str(exc))}")

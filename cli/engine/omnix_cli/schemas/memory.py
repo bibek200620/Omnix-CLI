@@ -137,6 +137,7 @@ class ProjectMemory(BaseModel):
     project_name: str = ""
     goals: list[ProjectGoal] = Field(default_factory=list)
     conversations: list[ConversationEntry] = Field(default_factory=list)
+    active_session_id: str | None = None
     decisions: list[ProjectDecision] = Field(default_factory=list)
     architectural_decisions: list[ArchitecturalDecision] = Field(default_factory=list)
     completed_tasks: list[CompletedTask] = Field(default_factory=list)
