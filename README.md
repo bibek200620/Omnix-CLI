@@ -28,13 +28,15 @@ and installs its Python dependencies in an isolated environment.
 ```sh
 curl -fL https://github.com/bibek200620/Omnix-CLI/releases/latest/download/install.sh -o omnix-install.sh
 sh omnix-install.sh
+export PATH="$HOME/.local/bin:$PATH"
 omnix --version
 ```
 
-The launcher is installed in `~/.local/bin`. See the
-[packaging guide](packaging/README.md) for PATH, upgrade, uninstall, and
-artifact verification. The release also includes a Python engine wheel and
-source archive for environments that manage the engine separately.
+The launcher is installed in `~/.local/bin`. The `export` makes it available in
+the current shell. In a new shell, run that line again or add it to your shell's
+startup file. See the [packaging guide](packaging/README.md) for PATH, upgrade,
+uninstall, and artifact verification. The release also includes a Python engine
+wheel and source archive for environments that manage the engine separately.
 
 ### Build from source
 
@@ -43,7 +45,8 @@ git clone https://github.com/bibek200620/Omnix-CLI.git
 cd Omnix-CLI
 uv sync --project cli/engine --frozen
 cargo build --locked --release --manifest-path cli/terminal/Cargo.toml
-./cli/terminal/target/release/omnix --version
+export PATH="$PWD/cli/terminal/target/release:$PATH"
+omnix --version
 ```
 
 Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and stable
