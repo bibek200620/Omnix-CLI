@@ -2,7 +2,7 @@ mod logo;
 
 use std::{
     env,
-    io::{self, BufRead, BufReader, BufWriter, Write},
+    io::{self, BufRead, BufReader, BufWriter, IsTerminal, Write},
     path::PathBuf,
     process::{Child, ChildStdin, Command as ProcessCommand, Stdio},
     sync::mpsc::{self, Receiver},
@@ -1087,7 +1087,8 @@ fn main() -> io::Result<()> {
     if should_run_engine_cli(&args) {
         return run_engine_cli(&args);
     }
-    if args.first().is_some_and(|argument| argument == "tui") {
+    let explicit_tui = args.first().is_some_and(|argument| argument == "tui");
+    if explicit_tui {
         args.remove(0);
     }
     let Some((workspace, plain)) = parse_args(args)? else {
@@ -1095,6 +1096,10 @@ fn main() -> io::Result<()> {
     };
     if plain {
         return run_plain(workspace);
+    }
+    if !explicit_tui && !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
+        print_native_help();
+        return Ok(());
     }
     let bridge = EngineBridge::spawn(&workspace);
     let mut session = TerminalSession::enter()?;
@@ -1247,15 +1252,19 @@ fn should_run_engine_cli(args: &[std::ffi::OsString]) -> bool {
     false
 }
 
+fn print_native_help() {
+    println!(
+        "Omnix CLI\n\nUsage: omnix [--workspace PATH] [--plain]\n       omnix <command> [arguments]\n\nOptions:\n  -w, --workspace PATH  Project workspace (defaults to the current directory)\n  --plain               Use linear, unstyled output\n  -h, --help            Show command help"
+    );
+}
+
 fn parse_args(args: Vec<std::ffi::OsString>) -> io::Result<Option<(PathBuf, bool)>> {
     let mut args = args.into_iter();
     let mut workspace = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut plain = env::var("TERM").is_ok_and(|term| term == "dumb");
     while let Some(arg) = args.next() {
         if arg == "--help" || arg == "-h" {
-            println!(
-                "Omnix CLI\n\nUsage: omnix [--workspace PATH] [--plain]\n       omnix <command> [arguments]\n\nOptions:\n  -w, --workspace PATH  Project workspace (defaults to the current directory)\n  --plain               Use linear, unstyled output\n  -h, --help            Show command help"
-            );
+            print_native_help();
             return Ok(None);
         }
         if arg == "--plain" {
