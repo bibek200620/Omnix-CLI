@@ -51,8 +51,11 @@ remain literal.
 - `/new` archives the active conversation and clears only conversation history;
   long-term goals, decisions and other project memory stay intact. `/resume` restores
   the most recently saved prior conversation. Archives are stored under
-  `.project/tui_sessions/` and shared with the Rust bridge. Existing conversation
-  memory without session boundaries migrates as one resumable legacy conversation.
+  `.project/tui_sessions/` and shared with the Rust bridge. The active session ID
+  is saved with the transcript in project memory. Existing `active.json` markers
+  and unsegmented conversation memory are read when switching for the first time.
+  Once a session switch saves the ID in project memory, use an Omnix build that
+  supports that field to reopen the workspace.
   New conversations do not change project identity, provider configuration, or
   OS-stored Omnix credentials.
 - Enter sends; Shift+Return inserts a newline. Ctrl+J remains a fallback for terminals

@@ -11,10 +11,8 @@ import shlex
 import signal
 import sys
 from contextlib import suppress
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
 from typer.core import TyperGroup
 from typer.main import get_command
@@ -23,10 +21,10 @@ from omnix_cli.cli.main import app
 from omnix_cli.core.exceptions import OmnixError
 from omnix_cli.core.state_manager import StateManager
 from omnix_cli.integrations.omnix_auth import CredentialStore, OmnixAuthError
-from omnix_cli.schemas.memory import ConversationEntry
 from omnix_cli.tui.catalog import Command, command_path, commands_for
 from omnix_cli.tui.presentation import artifact_snapshot, project_context
 from omnix_cli.tui.runner import command_environment, invocation, needs_terminal
+from omnix_cli.tui.sessions import change_session
 
 PROTOCOL_VERSION = 1
 MAX_OUTPUT_CHARS = 524_288
@@ -56,7 +54,6 @@ class Bridge:
         if state.project_dir.exists():
             try:
                 memory = state.load_memory()
-                self._active_session_id(state, memory.conversations)
                 conversation = [
                     {
                         "role": "user" if item.role == "user" else "master",
@@ -149,80 +146,24 @@ class Bridge:
 
     def _handle_session(self, request: dict[str, Any]) -> None:
         request_id = str(request.get("id", ""))
-        action = request.get("type")
+        action = "new" if request.get("type") == "session_new" else "resume"
         try:
-            state = StateManager(self.workspace)
-            memory = state.load_memory()
-            session_dir = state.project_dir / "tui_sessions"
-            active_path = session_dir / "active.json"
-            active_id = self._active_session_id(state, memory.conversations)
-
-            if memory.conversations:
-                self._save_session(session_dir, active_id, memory.conversations)
-
-            if action == "session_new":
-                memory.conversations = []
-                state.save_memory(memory)
-                next_id = str(uuid4())
-                self._write_json(active_path, {"id": next_id})
-                self.emit(
-                    {
-                        "event": "session",
-                        "id": request_id,
-                        "action": "new",
-                        "message": "New conversation started. The previous conversation is saved.",
-                        "conversation": [],
-                    }
-                )
+            message, conversation = change_session(StateManager(self.workspace), action)
+            if conversation is None:
+                self.emit({"event": "error", "id": request_id, "message": message})
                 return
-
-            sessions = []
-            if session_dir.exists():
-                for path in session_dir.glob("*.json"):
-                    if path == active_path:
-                        continue
-                    try:
-                        session = json.loads(path.read_text(encoding="utf-8"))
-                    except (OSError, ValueError):
-                        continue
-                    if session.get("id") != active_id and isinstance(
-                        session.get("conversations"), list
-                    ):
-                        sessions.append(session)
-            sessions.sort(key=lambda item: str(item.get("updated_at", "")), reverse=True)
-            if not sessions:
-                self.emit(
-                    {
-                        "event": "error",
-                        "id": request_id,
-                        "message": "No previous conversation is available to resume.",
-                    }
-                )
-                return
-
-            session = sessions[0]
-            restored = [
-                ConversationEntry.model_validate(entry)
-                for entry in session["conversations"]
-            ]
-            memory.conversations = restored
-            state.save_memory(memory)
-            self._write_json(active_path, {"id": session["id"]})
             self.emit(
                 {
                     "event": "session",
                     "id": request_id,
-                    "action": "resume",
-                    "message": (
-                        "Resumed conversation: "
-                        f"{session.get('title') or 'Untitled conversation'}"
-                    ),
+                    "action": action,
+                    "message": message,
                     "conversation": [
                         {
-                            "role": "user" if entry.role.value == "user" else "master",
+                            "role": "user" if entry.role == "user" else "master",
                             "text": entry.content,
                         }
-                        for entry in restored[-40:]
+                        for entry in conversation[-40:]
                     ],
                 }
             )
@@ -234,54 +175,6 @@ class Bridge:
                     "message": f"Could not update conversation history: {exc}",
                 }
             )
-
-    def _active_session_id(
-        self, state: StateManager, conversations: list[ConversationEntry]
-    ) -> str:
-        """Migrate pre-session conversation memory without discarding it."""
-        session_dir = state.project_dir / "tui_sessions"
-        active_path = session_dir / "active.json"
-        try:
-            active_id = json.loads(active_path.read_text(encoding="utf-8")).get("id")
-        except (OSError, ValueError, AttributeError):
-            active_id = None
-
-        archives = [path for path in session_dir.glob("*.json") if path != active_path]
-        if conversations and not archives:
-            self._save_session(session_dir, f"legacy-{uuid4()}", conversations)
-        if not isinstance(active_id, str):
-            active_id = str(uuid4())
-            self._write_json(active_path, {"id": active_id})
-        return active_id
-
-    @staticmethod
-    def _save_session(
-        session_dir: Path, session_id: str, conversations: list[ConversationEntry]
-    ) -> None:
-        first_user = next(
-            (entry.content for entry in conversations if entry.role.value == "user"),
-            "",
-        )
-        title = first_user.splitlines()[0][:72] if first_user else "Untitled conversation"
-        Bridge._write_json(
-            session_dir / f"{session_id}.json",
-            {
-                "id": session_id,
-                "title": title,
-                "updated_at": datetime.now(UTC).isoformat(),
-                "conversations": [entry.model_dump(mode="json") for entry in conversations],
-            },
-        )
-
-    @staticmethod
-    def _write_json(path: Path, payload: dict[str, Any]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        temporary.replace(path)
 
     async def _execute(self, request_id: str, text: str) -> None:
         emitted = 0

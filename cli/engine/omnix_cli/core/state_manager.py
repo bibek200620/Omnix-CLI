@@ -176,7 +176,11 @@ class StateManager:
     def save_memory(self, memory: ProjectMemory) -> None:
         """Validate and persist `project.memory.json`."""
 
-        self._write_model(self.memory_path, ProjectMemory.model_validate(memory))
+        self._write_model(
+            self.memory_path,
+            ProjectMemory.model_validate(memory),
+            exclude={"active_session_id"} if memory.active_session_id is None else None,
+        )
 
     def load_models(self) -> ModelsConfig:
         """Load and validate `models.json`."""
@@ -598,9 +602,11 @@ class StateManager:
             msg = f"Could not read project state from {path}: {exc}"
             raise ProjectStateValidationError(msg) from exc
 
-    def _write_model(self, path: Path, model: BaseModel) -> None:
+    def _write_model(
+        self, path: Path, model: BaseModel, *, exclude: set[str] | None = None
+    ) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        payload = model.model_dump(mode="json")
+        payload = model.model_dump(mode="json", exclude=exclude)
         encoded = json.dumps(payload, indent=2, sort_keys=False) + "\n"
         temporary_path = path.with_name(f".{path.name}.tmp")
 
