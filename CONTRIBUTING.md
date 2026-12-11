@@ -92,9 +92,12 @@ GitHub automatically requests a review from the maintainer when the PR is ready
 for review. Contributor PRs require one approving review before merge. Address
 review feedback and check the results of any GitHub Actions runs on your PR.
 
-The CLI package workflow runs the Linux smoke test on pull requests. It runs
-both Linux and macOS smoke tests on matching updates to `main` and on manual
-runs. The release workflow also verifies both native packages before upload.
+The CLI package workflow exercises the native terminal on Linux and macOS on
+pull requests, including command execution and recovery after Ctrl+C. Failed
+terminal tests show recent screen snapshots in the pytest output. Full package
+smoke tests run on Linux for pull requests and on both platforms for matching
+updates to `main` and manual runs. The release workflow verifies both native
+packages before upload.
 
 ## Contributor credits
 

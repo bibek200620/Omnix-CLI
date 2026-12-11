@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -43,6 +44,7 @@ class Terminal:
         self.screen = pyte.Screen(columns, rows)
         self.stream = pyte.Stream(self.screen)
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.snapshots: deque[tuple[str, str]] = deque(maxlen=8)
         try:
             self.process = subprocess.Popen(
                 argv,
@@ -79,6 +81,7 @@ class Terminal:
                 self.stream.feed(self.decoder.decode(data))
             if predicate():
                 self.drain()
+                self.snapshots.append((description, self.text))
                 return
             if self.process.poll() is not None:
                 break
@@ -117,6 +120,11 @@ class Terminal:
         self.original_mode[3] &= ~getattr(termios, "PENDIN", 0)
         assert restored == self.original_mode
 
+    def print_transcript(self) -> None:
+        for description, screen in [*self.snapshots, ("Last terminal screen", self.text)]:
+            lines = "\n".join(line.rstrip() for line in screen.splitlines()).strip("\n")
+            print(f"--- {description} ---\n{lines}")
+
     def close(self) -> None:
         if self.process.poll() is None:
             self.process.terminate()
@@ -137,6 +145,8 @@ def launch_terminal(
     try:
         yield ui
     finally:
+        # Pytest displays captured teardown output for failed tests.
+        ui.print_transcript()
         ui.close()
 
 
