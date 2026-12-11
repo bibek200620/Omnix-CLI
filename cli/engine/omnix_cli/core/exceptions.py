@@ -23,6 +23,10 @@ class ProjectStateValidationError(OmnixError):
     """Raised when persisted project state fails schema validation."""
 
 
+class BuildHistoryReadError(ProjectStateValidationError):
+    """Raised when the existing build history cannot be read or validated."""
+
+
 class BlueprintValidationError(OmnixError):
     """Raised when an architecture blueprint is incomplete or invalid."""
 

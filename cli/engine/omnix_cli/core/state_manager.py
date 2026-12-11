@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ValidationError
 
 from omnix_cli.core.exceptions import (
+    BuildHistoryReadError,
     ProjectAlreadyInitializedError,
     ProjectNotInitializedError,
     ProjectStateValidationError,
@@ -500,7 +501,7 @@ class StateManager:
 
         try:
             history = self.load_build_history()
-        except (ProjectNotInitializedError, ProjectStateValidationError):
+        except ProjectNotInitializedError:
             history = BuildHistory()
 
         for run in history.runs:
@@ -545,10 +546,18 @@ class StateManager:
     def load_build_history(self) -> BuildHistory:
         """Load the autonomous build history."""
 
-        if not self.build_history_path.exists():
-            msg = "Build history not found. Run 'omnix build \"<goal>\"' first."
-            raise ProjectNotInitializedError(msg)
-        return self._load_model(self.build_history_path, BuildHistory)
+        path = self.build_history_path
+        try:
+            return BuildHistory.model_validate_json(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            if isinstance(exc, FileNotFoundError) and not path.is_symlink():
+                msg = "Build history not found. Run 'omnix build \"<goal>\"' first."
+                raise ProjectNotInitializedError(msg) from exc
+            msg = f"Could not read build history at {path}. Check the file and its permissions."
+            raise BuildHistoryReadError(msg) from exc
+        except (UnicodeError, ValidationError) as exc:
+            msg = f"Invalid build history at {path}. Restore a valid copy before retrying."
+            raise BuildHistoryReadError(msg) from exc
 
     def save_final_project_package(self, package: FinalProjectPackage) -> None:
         """Persist the latest final project package and archive it by build run."""
