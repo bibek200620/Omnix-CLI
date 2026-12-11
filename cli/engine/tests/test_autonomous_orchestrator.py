@@ -6,17 +6,23 @@ import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
 from omnix_cli.agents.architect.models import ArchitectAgentResult
+from omnix_cli.agents.coordinator.coordinator import ExecutionCoordinator
+from omnix_cli.agents.coordinator.worker_pool import WorkerPool
 from omnix_cli.agents.integration.models import IntegrationAgentResult
 from omnix_cli.agents.planner.models import PlannerAgentResult
 from omnix_cli.agents.qa.models import QAAgentResult
 from omnix_cli.agents.repair.models import RepairAgentResult
+from omnix_cli.cli.commands import build as build_module
+from omnix_cli.cli.commands import tasks as tasks_module
 from omnix_cli.cli.main import app
 from omnix_cli.core.state_manager import StateManager
+from omnix_cli.integrations.omnix_auth import OmnixAuthError
 from omnix_cli.orchestrator import AutonomousOrchestrator
 from omnix_cli.schemas.artifacts import Artifact, ArtifactType
 from omnix_cli.schemas.blueprint import (
@@ -420,6 +426,77 @@ def test_phase_failure_is_recorded_and_history_is_preserved(tmp_path: Path) -> N
     assert sm.load_build_report().status == BuildStatus.FAILED
     assert sm.load_build_history().runs[0].status == BuildStatus.FAILED
     assert sm.load_final_project_package().integrated_package is None
+
+
+@pytest.mark.parametrize("fail_phase", [None, BuildPhase.INTEGRATE], ids=["success", "failure"])
+def test_build_cli_agrees_with_saved_task_status_and_artifacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_phase: BuildPhase | None
+) -> None:
+    class FixtureWorker:
+        async def execute_task(self, task: TaskDefinition) -> SimpleNamespace:
+            artifact = Artifact(
+                id="artifact_001",
+                task_id=task.id,
+                agent=task.assigned_agent.value,
+                title="Fixture backend",
+                artifact_type=ArtifactType.BACKEND_SERVICE,
+                content="fixture content",
+            )
+            sm.save_artifact(artifact)
+            return SimpleNamespace(artifact=artifact)
+
+    class BuildFixture(FakePhaseRunner):
+        async def run_execution(self) -> ExecutionReport:
+            pool = WorkerPool({"backend": FixtureWorker()})
+            return await ExecutionCoordinator(self.state_manager, worker_pool=pool).execute_all()
+
+    def offline_api(workspace: Path) -> None:
+        raise OmnixAuthError("Not logged in")
+
+    sm = _initialized_state(tmp_path)
+    monkeypatch.setattr(tasks_module, "_api", offline_api)
+    monkeypatch.setattr(
+        build_module,
+        "AutonomousOrchestrator",
+        lambda state, **options: AutonomousOrchestrator(
+            state,
+            phase_runner=BuildFixture(state, qa_scores=[95], fail_phase=fail_phase),
+            **options,
+        ),
+    )
+    cli = CliRunner()
+    workspace = ["--workspace", str(tmp_path)]
+    built = cli.invoke(app, ["build", "Build a CRM", "--json", *workspace])
+    expected = BuildOutcome.FAILED if fail_phase else BuildOutcome.SUCCESS
+    assert built.exit_code == (1 if fail_phase else 0), built.output
+    report = BuildReport.model_validate_json(built.stdout)
+    assert report.outcome == expected
+    assert sm.load_build_report() == report
+    assert [failure.phase for failure in report.failures] == ([fail_phase] if fail_phase else [])
+    assert report.artifacts_generated == 1
+
+    status = cli.invoke(app, ["build-status", "--json", *workspace])
+    assert status.exit_code == 0
+    assert BuildReport.model_validate_json(status.stdout) == report
+
+    execution = sm.load_execution_report()
+    assert execution.status == ExecutionRunStatus.SUCCESS
+    assert execution.completed_tasks == 1
+    assert execution.task_results[0].artifact_id == "artifact_001"
+
+    plan = sm.load_tasks()
+    assert plan.tasks[0].status == TaskStatus.COMPLETED
+    listed = cli.invoke(app, ["tasks", *workspace])
+    assert listed.exit_code == 0
+    assert "[HIGH] [COMPLETED] Create CRM backend" in listed.stdout
+
+    package = sm.load_final_project_package()
+    assert package.build_metadata.outcome == expected
+    assert package.tasks == plan
+    assert len(package.artifacts) == 1
+    assert package.artifacts == sm.list_artifacts()
+    assert package.artifacts[0].task_id == plan.tasks[0].id
+    assert (package.qa_reports is None) == bool(fail_phase)
 
 
 def test_state_recovery_marks_interrupted_run_failed(tmp_path: Path) -> None:
