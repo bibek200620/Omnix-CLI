@@ -1116,7 +1116,7 @@ fn main() -> io::Result<()> {
             None
         }
     };
-    terminal.draw(|frame| draw(frame, &app))?;
+    terminal.draw(|frame| draw(frame, &mut app))?;
 
     while app.running {
         let mut redraw = false;
@@ -1224,7 +1224,7 @@ fn main() -> io::Result<()> {
             redraw = true;
         }
         if redraw {
-            terminal.draw(|frame| draw(frame, &app))?;
+            terminal.draw(|frame| draw(frame, &mut app))?;
         }
     }
     Ok(())
@@ -1504,7 +1504,7 @@ fn clean_terminal_text(text: &str) -> String {
     cleaned
 }
 
-fn draw(frame: &mut Frame<'_>, app: &App) {
+fn draw(frame: &mut Frame<'_>, app: &mut App) {
     let palette = Palette::terminal_default();
     let area = frame.area();
     frame.render_widget(
@@ -1622,7 +1622,7 @@ fn draw_activity(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette
     }
 }
 
-fn draw_body(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette) {
+fn draw_body(frame: &mut Frame<'_>, area: Rect, app: &mut App, palette: &Palette) {
     if app.palette_open {
         draw_command_palette(
             frame,
@@ -1638,26 +1638,26 @@ fn draw_body(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette) {
             draw_welcome(frame, area, app, palette);
         } else {
             let mut lines = Vec::new();
-            for item in &app.transcript {
+            for (index, item) in app.transcript.iter().enumerate() {
                 match item {
                     TranscriptItem::Text(message) => {
                         lines.extend(message.lines().map(Line::from));
-                        lines.push(Line::from(""));
+                        if index + 1 < app.transcript.len() {
+                            lines.push(Line::from(""));
+                        }
                     }
                     TranscriptItem::Patch(patch) => lines.extend(patch_lines(patch, palette)),
                 }
             }
-            let bottom = lines.len().saturating_sub(area.height as usize);
-            let scroll = bottom
-                .saturating_sub(app.transcript_scroll as usize)
-                .min(u16::MAX as usize) as u16;
-            frame.render_widget(
-                Paragraph::new(lines)
-                    .style(Style::default().fg(palette.text))
-                    .scroll((scroll, 0))
-                    .wrap(Wrap { trim: false }),
-                area,
-            );
+            let paragraph = Paragraph::new(lines)
+                .style(Style::default().fg(palette.text))
+                .wrap(Wrap { trim: false });
+            let bottom = paragraph
+                .line_count(area.width)
+                .saturating_sub(usize::from(area.height));
+            let bottom = u16::try_from(bottom).unwrap_or(u16::MAX);
+            app.transcript_scroll = app.transcript_scroll.min(bottom);
+            frame.render_widget(paragraph.scroll((bottom - app.transcript_scroll, 0)), area);
         }
         if app.context_open {
             draw_context(frame, area, app, palette);
@@ -2249,6 +2249,70 @@ fn draw_footer(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::backend::TestBackend;
+
+    fn render_screen(terminal: &mut Terminal<TestBackend>, app: &mut App) -> String {
+        terminal.draw(|frame| draw(frame, app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        buffer
+            .content()
+            .chunks(usize::from(buffer.area.width))
+            .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn wrapped_transcript() -> App {
+        let message = format!(
+            "TRANSCRIPT_START {}TRANSCRIPT_END",
+            "界 abcdefghi ".repeat(100)
+        );
+        App {
+            transcript: vec![TranscriptItem::Text(message)],
+            welcome: false,
+            ..App::default()
+        }
+    }
+
+    #[test]
+    fn transcript_pages_through_wrapped_rows() {
+        let mut app = wrapped_transcript();
+        let mut terminal = Terminal::new(TestBackend::new(48, 18)).unwrap();
+
+        let newest = render_screen(&mut terminal, &mut app);
+        assert!(newest.contains("TRANSCRIPT_END"));
+        assert!(!newest.contains("TRANSCRIPT_START"));
+
+        app.handle_key(KeyCode::PageUp, KeyModifiers::NONE);
+        assert!(!render_screen(&mut terminal, &mut app).contains("TRANSCRIPT_END"));
+        app.handle_key(KeyCode::PageDown, KeyModifiers::NONE);
+        assert_eq!(render_screen(&mut terminal, &mut app), newest);
+
+        for _ in 0..12 {
+            app.handle_key(KeyCode::PageUp, KeyModifiers::NONE);
+            render_screen(&mut terminal, &mut app);
+        }
+        assert!(render_screen(&mut terminal, &mut app).contains("TRANSCRIPT_START"));
+        app.handle_key(KeyCode::PageDown, KeyModifiers::NONE);
+        assert!(!render_screen(&mut terminal, &mut app).contains("TRANSCRIPT_START"));
+    }
+
+    #[test]
+    fn transcript_clamps_the_scroll_offset_after_resize() {
+        let mut app = wrapped_transcript();
+        let mut terminal = Terminal::new(TestBackend::new(48, 18)).unwrap();
+        app.handle_key(KeyCode::PageUp, KeyModifiers::NONE);
+        render_screen(&mut terminal, &mut app);
+
+        terminal.backend_mut().resize(160, 34);
+        let resized = render_screen(&mut terminal, &mut app);
+        assert!(resized.contains("TRANSCRIPT_START"));
+        assert!(resized.contains("TRANSCRIPT_END"));
+        assert_eq!(app.transcript_scroll, 0);
+
+        terminal.backend_mut().resize(48, 18);
+        assert!(render_screen(&mut terminal, &mut app).contains("TRANSCRIPT_END"));
+    }
 
     #[test]
     fn keyboard_enhancements_follow_the_platform_backend() {
