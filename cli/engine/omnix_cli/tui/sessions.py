@@ -23,14 +23,14 @@ def change_session(state: StateManager, action: str) -> tuple[str, list[Conversa
     if active_id is None:
         active_id = _legacy_session_id(legacy_active_path, current)
         if active_id is None and current:
-            active_id = next(
-                (
-                    path.stem
-                    for path in archives
-                    if _valid_session_id(path.stem) and _matches_history(path, current)
-                ),
-                None,
-            )
+            matching_ids = [
+                path.stem
+                for path in archives
+                if _valid_session_id(path.stem) and _matches_history(path, current)
+            ]
+            # Shared prefixes leave the session identity ambiguous, so preserve every archive.
+            if len(matching_ids) == 1:
+                (active_id,) = matching_ids
     elif not _valid_session_id(active_id):
         raise ValueError("The active conversation has an invalid session ID.")
 

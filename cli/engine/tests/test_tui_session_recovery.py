@@ -91,6 +91,45 @@ def test_switch_works_when_legacy_active_marker_cannot_be_replaced(
 
 @pytest.mark.parametrize("frontend", ["bridge", "fallback"])
 @pytest.mark.parametrize("action", ["new", "resume"])
+def test_switch_preserves_both_archives_when_legacy_history_matches_two_prefixes(
+    legacy_workspace: StateManager, frontend: str, action: str
+) -> None:
+    state = legacy_workspace
+    session_dir = state.project_dir / "tui_sessions"
+    (session_dir / "active.json").unlink()
+    memory_manager = MemoryManager(state)
+    memory_manager.add_conversation(ConversationRole.USER, "Shared follow-up")
+    memory_manager.add_conversation(ConversationRole.USER, "Only in the active conversation")
+    entries = state.load_memory().conversations
+    for length, session_id in enumerate(("short-prefix", "long-prefix"), start=1):
+        (session_dir / f"{session_id}.json").write_text(
+            json.dumps(
+                {
+                    "id": session_id,
+                    "updated_at": f"2026-01-0{length}T00:00:00+00:00",
+                    "conversations": [entry.model_dump(mode="json") for entry in entries[:length]],
+                }
+            ),
+            encoding="utf-8",
+        )
+    existing_archives = {path: path.read_bytes() for path in session_dir.glob("*.json")}
+
+    expected = [] if action == "new" else [entry.content for entry in entries[:2]]
+    result = _frontend(state.workspace, frontend, action)
+    assert {path: path.read_bytes() for path in existing_archives} == existing_archives
+    assert result == ("session", expected)
+    (outgoing_path,) = set(session_dir.glob("*.json")) - existing_archives.keys()
+    outgoing = json.loads(outgoing_path.read_text(encoding="utf-8"))
+    assert outgoing["id"] == outgoing_path.stem
+    assert outgoing["conversations"] == [entry.model_dump(mode="json") for entry in entries]
+    assert _frontend(state.workspace, frontend, "resume") == (
+        "session",
+        [entry.content for entry in entries],
+    )
+
+
+@pytest.mark.parametrize("frontend", ["bridge", "fallback"])
+@pytest.mark.parametrize("action", ["new", "resume"])
 @pytest.mark.parametrize("failure", ["archive", "memory", "memory without legacy marker"])
 def test_switch_write_failure_keeps_history_available_after_reopen_and_retry(
     legacy_workspace: StateManager,
