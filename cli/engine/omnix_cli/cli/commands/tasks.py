@@ -38,7 +38,10 @@ def tasks_command(
     if action == "add" and value is not None:
         if not value.strip():
             raise typer.BadParameter("Task title is required.")
-        record = local.add("tasks", value, description)
+        try:
+            record = local.add("tasks", value, description)
+        except OmnixError as exc:
+            _fail(exc)
         typer.echo(f"Saved local task {record['id']}: {record['title']}")
         return
     if action == "publish" and value:
@@ -61,12 +64,12 @@ def tasks_command(
             _fail(exc)
         finally:
             client.close()
-        records = local.read()
-        next(record for record in records["tasks"] if record["id"] == value)["web_id"] = (
-            response.get("id")
-        )
-        local.write(records)
-        typer.echo(f"Published task {found_record['title']} to Omnix ({response.get('id')}).")
+        web_id = response.get("id")
+        try:
+            local.set_web_id("tasks", value, web_id)
+        except OmnixError as exc:
+            _fail(exc)
+        typer.echo(f"Published task {found_record['title']} to Omnix ({web_id}).")
         return
     raise typer.BadParameter("Use `tasks`, `tasks add TITLE`, or `tasks publish ID`.")
 

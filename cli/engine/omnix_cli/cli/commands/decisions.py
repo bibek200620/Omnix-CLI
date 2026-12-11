@@ -36,7 +36,10 @@ def decisions_command(
     if action == "add" and value is not None:
         if not value.strip():
             raise typer.BadParameter("Decision title is required.")
-        record = local.add("decisions", value, description)
+        try:
+            record = local.add("decisions", value, description)
+        except OmnixError as exc:
+            _fail(exc)
         typer.echo(f"Saved local decision {record['id']}: {record['title']}")
         return
     if action == "publish" and value:
@@ -59,12 +62,12 @@ def decisions_command(
             _fail(exc)
         finally:
             client.close()
-        records = local.read()
-        next(item for item in records["decisions"] if item["id"] == value)["web_id"] = response.get(
-            "id"
-        )
-        local.write(records)
-        typer.echo(f"Published decision {found_record['title']} to Omnix ({response.get('id')}).")
+        web_id = response.get("id")
+        try:
+            local.set_web_id("decisions", value, web_id)
+        except OmnixError as exc:
+            _fail(exc)
+        typer.echo(f"Published decision {found_record['title']} to Omnix ({web_id}).")
         return
     raise typer.BadParameter("Use `decisions`, `decisions add TITLE`, or `decisions publish ID`.")
 

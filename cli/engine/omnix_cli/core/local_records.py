@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import json
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 from omnix_cli.core.exceptions import ProjectStateValidationError
 from omnix_cli.core.state_manager import StateManager
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 
 class LocalRecords:
@@ -46,31 +54,60 @@ class LocalRecords:
         normalized = title.strip()
         if not normalized:
             raise ValueError("A title is required.")
-        records = self.read()
         record = {
             "id": str(uuid4()),
             "title": normalized,
             "description": description.strip(),
             "created_at": datetime.now(UTC).isoformat(),
         }
-        records[kind].append(record)
-        self.write(records)
+        with self._write_lock():
+            records = self.read()
+            records[kind].append(record)
+            self._write(records)
         return record
 
     def find(self, kind: str, record_id: str) -> dict[str, Any] | None:
         return next((item for item in self.read()[kind] if item.get("id") == record_id), None)
 
     def remove(self, kind: str, record_id: str) -> bool:
-        records = self.read()
-        retained = [item for item in records[kind] if item.get("id") != record_id]
-        if len(retained) == len(records[kind]):
-            return False
-        records[kind] = retained
-        self.write(records)
+        with self._write_lock():
+            records = self.read()
+            retained = [item for item in records[kind] if item.get("id") != record_id]
+            if len(retained) == len(records[kind]):
+                return False
+            records[kind] = retained
+            self._write(records)
         return True
 
-    def write(self, records: dict[str, list[dict[str, Any]]]) -> None:
-        self.state.project_dir.mkdir(parents=True, exist_ok=True)
+    def set_web_id(self, kind: str, record_id: str, web_id: str | None) -> None:
+        with self._write_lock():
+            records = self.read()
+            record = next((item for item in records[kind] if item["id"] == record_id), None)
+            if record is None:
+                raise ProjectStateValidationError(
+                    f"Could not save the web ID for {record_id}: the local record is missing."
+                )
+            record["web_id"] = web_id
+            self._write(records)
+
+    @contextmanager
+    def _write_lock(self) -> Iterator[None]:
+        try:
+            self.state.project_dir.mkdir(parents=True, exist_ok=True)
+            # Keep the lock file in place so all writers lock the same file across replacements.
+            with self.path.with_suffix(".lock").open("a+b") as lock:
+                if sys.platform == "win32":
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                yield
+        except OSError as exc:
+            raise ProjectStateValidationError(
+                f"Could not update local CLI records at {self.path}: {exc}"
+            ) from exc
+
+    def _write(self, records: dict[str, list[dict[str, Any]]]) -> None:
         temporary = self.path.with_name(f".{self.path.name}.{uuid4()}.tmp")
         temporary.write_text(
             json.dumps(records, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
