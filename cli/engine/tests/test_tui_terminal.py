@@ -329,6 +329,37 @@ def test_native_terminal_inserts_and_runs_local_command(
     ui.assert_mode_restored()
 
 
+def test_native_catalog_keeps_the_selection_visible_after_resize(
+    native_terminal: Terminal, tmp_path: Path
+) -> None:
+    ui = native_terminal
+    StateManager(tmp_path).init_project(project_name="Calculator")
+
+    ui.send(b"/")
+    ui.wait(lambda: "› /init" in ui.text, description="First catalog selection")
+    ui.send(b"\x1b")
+    ui.wait(lambda: "Ask Omnix anything" in ui.text, description="Draft restored after Escape")
+
+    ui.send(b"/" + b"\x1b[B" * 8)
+    ui.wait(lambda: "› /goals" in ui.text, description="Selection beyond the first eight rows")
+    ui.resize(60, 16)
+    ui.wait(
+        lambda: "Commands · 5–9 of" in ui.text and "› /goals" in ui.text,
+        description="Same selection in the shorter catalog",
+    )
+    ui.send(b"\r")
+    ui.wait(
+        lambda: "> /goals" in ui.text and "Commands ·" not in ui.text,
+        description="Selected command inserted into the composer",
+    )
+    assert "Running /goals" not in ui.text
+    ui.send(b"\r")
+    ui.wait(lambda: "No active goals yet." in ui.text, description="Selected command output")
+    ui.send(b"\x04")
+    assert ui.wait_for_exit() == 0
+    ui.assert_mode_restored()
+
+
 def test_native_terminal_interrupts_and_recovers(native_terminal: Terminal, tmp_path: Path) -> None:
     ui = native_terminal
     # Use a separate workspace so the command blocks on a real read while

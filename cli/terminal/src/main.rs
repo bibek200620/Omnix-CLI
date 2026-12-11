@@ -647,14 +647,12 @@ impl App {
             (KeyCode::Tab, _) if self.palette_open => self.insert_selected_command(),
             (KeyCode::Up, _) if self.palette_open => {
                 self.selected_command = self.selected_command.saturating_sub(1);
-                self.keep_selection_visible();
             }
             (KeyCode::Down, _) if self.palette_open => {
                 let last = filtered_commands(&self.input, &self.commands)
                     .len()
                     .saturating_sub(1);
                 self.selected_command = (self.selected_command + 1).min(last);
-                self.keep_selection_visible();
             }
             (KeyCode::Up, _)
                 if !self.palette_open && self.focus == Focus::Composer && self.input.is_empty() =>
@@ -864,7 +862,6 @@ impl App {
         }
         self.selected_command = 0;
         self.palette_offset = 0;
-        self.keep_selection_visible();
     }
 
     fn insert_selected_command(&mut self) {
@@ -884,17 +881,6 @@ impl App {
         self.palette_open = false;
         self.selected_command = 0;
         self.palette_offset = 0;
-    }
-
-    fn keep_selection_visible(&mut self) {
-        let terminal_rows = terminal::size().map_or(24, |(_, rows)| rows);
-        let body_rows = terminal_rows.saturating_sub(10).min(24) as usize;
-        let visible_rows = body_rows.saturating_sub(2).max(1);
-        if self.selected_command < self.palette_offset {
-            self.palette_offset = self.selected_command;
-        } else if self.selected_command >= self.palette_offset + visible_rows {
-            self.palette_offset = self.selected_command + 1 - visible_rows;
-        }
     }
 
     fn grapheme_cursor(&self) -> GraphemeCursor {
@@ -1163,14 +1149,12 @@ fn main() -> io::Result<()> {
                     match (mouse.kind, app.palette_open) {
                         (MouseEventKind::ScrollUp, true) => {
                             app.selected_command = app.selected_command.saturating_sub(1);
-                            app.keep_selection_visible();
                         }
                         (MouseEventKind::ScrollDown, true) => {
                             let last = filtered_commands(&app.input, &app.commands)
                                 .len()
                                 .saturating_sub(1);
                             app.selected_command = (app.selected_command + 1).min(last);
-                            app.keep_selection_visible();
                         }
                         (MouseEventKind::ScrollUp, false) => {
                             app.transcript_scroll = app.transcript_scroll.saturating_add(3);
@@ -1628,15 +1612,7 @@ fn draw_activity(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette
 
 fn draw_body(frame: &mut Frame<'_>, area: Rect, app: &mut App, palette: &Palette) {
     if app.palette_open {
-        draw_command_palette(
-            frame,
-            area,
-            &app.input,
-            &app.commands,
-            app.selected_command,
-            app.palette_offset,
-            palette,
-        );
+        draw_command_palette(frame, area, app, palette);
     } else {
         if app.welcome {
             draw_welcome(frame, area, app, palette);
@@ -1859,36 +1835,21 @@ fn draw_welcome(frame: &mut Frame<'_>, area: Rect, app: &App, palette: &Palette)
     );
 }
 
-fn draw_command_palette(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    query: &str,
-    commands: &[Command],
-    selected: usize,
-    offset: usize,
-    palette: &Palette,
-) {
-    let filtered = filtered_commands(query, commands);
-    if area.height < 2 || area.width < 12 {
+fn draw_command_palette(frame: &mut Frame<'_>, area: Rect, app: &mut App, palette: &Palette) {
+    if area.height < 3 || area.width < 12 {
         return;
     }
+    let filtered = filtered_commands(&app.input, &app.commands);
     let empty = filtered.is_empty();
-    let content_rows = if empty {
-        2
-    } else {
-        filtered
-            .len()
-            .min(8)
-            .min(area.height.saturating_sub(2) as usize)
-    };
-    let panel_height = (content_rows as u16 + 2).min(area.height);
+    let visible_count = filtered.len().min(8).min(usize::from(area.height - 2));
+    let content_rows = if empty { 2 } else { visible_count as u16 };
+    let panel_height = (content_rows + 2).min(area.height);
     let panel = Rect {
         x: area.x,
         y: area.bottom().saturating_sub(panel_height),
         width: area.width,
         height: panel_height,
     };
-    let visible_count = filtered.len().min(panel.height.saturating_sub(2) as usize);
     let width = panel.width;
     let inner_width = width as usize;
     let command_width = filtered
@@ -1902,12 +1863,18 @@ fn draw_command_palette(
     let source_width = if show_source { 5 } else { 0 };
     let description_width = inner_width.saturating_sub(command_width + source_width + 4);
     frame.render_widget(Clear, panel);
-    let first = offset.min(filtered.len());
-    let last = (first + visible_count).min(filtered.len());
+    // Use the same row count for scrolling and drawing, including after a resize.
+    let selected = app.selected_command.min(filtered.len().saturating_sub(1));
+    let min_offset = selected.saturating_sub(visible_count.saturating_sub(1));
+    let max_offset = selected.min(filtered.len() - visible_count);
+    let first = app.palette_offset.clamp(min_offset, max_offset);
+    let last = first + visible_count;
+    app.selected_command = selected;
+    app.palette_offset = first;
     let header = if empty {
         format!(
             "Commands · no matches · {} CLI actions",
-            commands
+            app.commands
                 .iter()
                 .filter(|command| command.source_backed)
                 .count()
@@ -2316,6 +2283,47 @@ mod tests {
 
         terminal.backend_mut().resize(48, 18);
         assert!(render_screen(&mut terminal, &mut app).contains("TRANSCRIPT_END"));
+    }
+
+    #[test]
+    fn catalog_scrolls_to_the_selected_command_at_each_height() {
+        let mut app = App {
+            commands: (0..16)
+                .map(|index| Command {
+                    name: format!("/fixture{index:02}"),
+                    description: "Local fixture command".into(),
+                    source_backed: false,
+                })
+                .collect(),
+            ..App::default()
+        };
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        app.handle_key(KeyCode::Char('/'), KeyModifiers::NONE);
+
+        for _ in 0..8 {
+            app.handle_key(KeyCode::Down, KeyModifiers::NONE);
+        }
+        assert!(render_screen(&mut terminal, &mut app).contains("› /fixture08"));
+
+        terminal.backend_mut().resize(60, 16);
+        assert!(render_screen(&mut terminal, &mut app).contains("› /fixture08"));
+
+        for _ in 0..7 {
+            app.handle_key(KeyCode::Down, KeyModifiers::NONE);
+        }
+        assert!(render_screen(&mut terminal, &mut app).contains("› /fixture15"));
+
+        terminal.backend_mut().resize(80, 24);
+        let expanded = render_screen(&mut terminal, &mut app);
+        assert!(expanded.contains("Commands · 9–16 of 16"));
+        assert!(expanded.contains("› /fixture15"));
+
+        for _ in 0..9 {
+            app.handle_key(KeyCode::Up, KeyModifiers::NONE);
+        }
+        assert!(render_screen(&mut terminal, &mut app).contains("› /fixture06"));
+        assert_eq!(app.handle_key(KeyCode::Enter, KeyModifiers::NONE), None);
+        assert_eq!(app.input, "/fixture06 ");
     }
 
     #[test]
