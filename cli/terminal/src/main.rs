@@ -1091,7 +1091,11 @@ fn main() -> io::Result<()> {
     if explicit_tui {
         args.remove(0);
     }
-    let Some((workspace, plain)) = parse_args(args)? else {
+    let parsed = parse_args(args).unwrap_or_else(|error| {
+        eprintln!("Error: {error}");
+        std::process::exit(1);
+    });
+    let Some((workspace, plain)) = parsed else {
         return Ok(());
     };
     if plain {
