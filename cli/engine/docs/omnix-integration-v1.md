@@ -67,3 +67,35 @@ The command still returns local tasks in all three cases.
 ## GitHub issues in a linked workspace
 
 After `omnix login` and `omnix link`, a workspace manager can connect GitHub from the workspace's GitHub issues page in Omnix Web. Use `omnix issues sync OWNER/REPOSITORY` to refresh its issues and `omnix issues list --repository OWNER/REPOSITORY` to see the synced records. Copy the displayed Issue ID into `omnix issues link ISSUE_ID --type task --target-id TASK_ID`. Decisions and initiatives are also supported. Sync and link require the device's `workspace:write` scope. For an older device credential, sign out and sign in again, then link the project.
+
+### Test the issue commands locally
+
+Run from the repository root with Python 3.12+ and uv installed.
+
+```sh
+uv sync --project cli/engine --frozen --extra dev
+(cd cli/engine && uv run --frozen pytest -q tests/test_omnix_api_loopback.py)
+```
+
+The suite starts a loopback HTTP server with synthetic credentials. It covers
+listing, syncing, and linking issues, plus an unlinked project and an HTTP 503
+outage. The failure cases exit with code 1 and print recovery guidance to stderr.
+
+### Optional live check for maintainers
+
+Use an initialized disposable CLI project, a disposable Omnix workspace you
+manage, and a disposable GitHub repository with one open test issue. Create a
+test task in the workspace and give the workspace's GitHub integration access
+to that repository. The approved CLI device needs `workspace:read`,
+`workspace:write`, and `project:link`.
+
+1. From the disposable CLI project, run `omnix login` and approve the test device.
+   Before linking, run `omnix issues sync OWNER/REPOSITORY` and check for an exit
+   code of 1 and the `omnix link` recovery step.
+2. Run `omnix link --workspace-id WORKSPACE_ID`, then
+   `omnix issues sync OWNER/REPOSITORY --state open` and
+   `omnix issues list --repository OWNER/REPOSITORY`. Verify the test issue appears.
+3. Use the displayed Issue ID and the test task's workspace ID in
+   `omnix issues link ISSUE_ID --type task --target-id TASK_ID`. Run the list
+   command again and verify that the issue shows the task link.
+4. Run `omnix unlink` and `omnix logout` from the disposable project.

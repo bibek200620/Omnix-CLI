@@ -91,7 +91,7 @@ def issues_command(
             typer.echo(f"  Issue ID: {issue['id']}")
             typer.echo(f"  {issue.get('html_url')}")
     except (OmnixAuthError, OmnixError) as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        typer.secho(_error_message(exc, client), fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
     finally:
         if client is not None:
@@ -104,6 +104,26 @@ def _is_repository(value: str | None) -> bool:
         return False
     owner, separator, name = value.partition("/")
     return bool(separator and owner.strip() and name.strip() and "/" not in name)
+
+
+def _error_message(error: OmnixAuthError | OmnixError, client: OmnixApi | None) -> str:
+    if not isinstance(error, OmnixAuthError) or error.status_code is None:
+        return str(error)
+    if 500 <= error.status_code < 600:
+        return f"{error} Try again when the Omnix service is available."
+    if client is not None and error.status_code in {403, 404, 409}:
+        # The same rejection can mean missing permissions or a missing issue.
+        # Confirm the link state before suggesting that the user link the project.
+        try:
+            status = client.request("GET", "/status")
+        except OmnixAuthError:
+            return str(error)
+        if isinstance(status, dict) and status.get("linked") is False:
+            return (
+                "This project is not linked to an Omnix workspace. "
+                "Run `omnix link` from this project's directory and retry."
+            )
+    return str(error)
 
 
 def _api(workspace: Path) -> OmnixApi:
