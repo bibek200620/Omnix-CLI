@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import errno
+import json
 import os
 import select
 import struct
@@ -329,11 +330,10 @@ def test_native_terminal_inserts_and_runs_local_command(
     ui.assert_mode_restored()
 
 
-def test_native_terminal_interrupts_and_recovers(native_terminal: Terminal, tmp_path: Path) -> None:
-    ui = native_terminal
+def interrupt_blocked_blueprint(ui: Terminal, workspace: Path) -> None:
     # Use a separate workspace so the command blocks on a real read while
     # the bridge can still refresh context after the command is interrupted.
-    blueprint = StateManager(tmp_path / "blocked").blueprint_path
+    blueprint = StateManager(workspace / "blocked").blueprint_path
     blueprint.parent.mkdir(parents=True)
     os.mkfifo(blueprint)
 
@@ -358,6 +358,10 @@ def test_native_terminal_interrupts_and_recovers(native_terminal: Terminal, tmp_
             description="Interrupted command completion",
         )
 
+
+def test_native_terminal_interrupts_and_recovers(native_terminal: Terminal, tmp_path: Path) -> None:
+    ui = native_terminal
+    interrupt_blocked_blueprint(ui, tmp_path)
     ui.send(b'/init --project-name "Recovered"\r')
     ui.wait(
         lambda: "Initialized Omnix CLI project" in ui.text and "Finished successfully." in ui.text,
@@ -367,3 +371,96 @@ def test_native_terminal_interrupts_and_recovers(native_terminal: Terminal, tmp_
     ui.send(b"\x04")
     assert ui.wait_for_exit() == 0
     ui.assert_mode_restored()
+
+
+def test_native_workspace_retains_state_across_reopens_and_interrupt(
+    tmp_path: Path, native_cli: tuple[str, dict[str, str]]
+) -> None:
+    binary, env = native_cli
+    workspace = tmp_path / "Omnix Projects Café"
+    workspace.mkdir()
+    state = StateManager(workspace)
+    subprocess.run(
+        [binary, "init", "--project-name", "Calculator", "--workspace", str(workspace)],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    persisted_paths = (state.blueprint_path, state.models_path, state.tasks_path)
+    project_files = {path: path.read_bytes() for path in persisted_paths}
+    session_dir = state.project_dir / "tui_sessions"
+    message = "We decided to use decimal arithmetic."
+
+    def submit_control(ui: Terminal, command: str, result: str) -> None:
+        ui.send(command.encode() + b"\r")
+        ui.wait(
+            lambda: f"> {command}" in ui.text and "Commands ·" not in ui.text,
+            description=f"{command} inserted into composer",
+        )
+        ui.send(b"\r")
+        ui.wait(lambda: result in ui.text, description=result)
+
+    def exit_terminal(ui: Terminal) -> None:
+        ui.send(b"\x04")
+        assert ui.wait_for_exit() == 0
+        ui.assert_mode_restored()
+
+    with launch_terminal(workspace, 120, 36, [binary], env) as ui:
+        ui.wait(lambda: "Omnix CLI" in ui.text and "Calculator" in ui.text)
+        ui.send(message.encode() + b"\r")
+        ui.wait(
+            lambda: (
+                "Master Agent recorded the decision" in ui.text
+                and "Finished successfully." in ui.text
+            ),
+            description="Decision and conversation saved by local chat",
+        )
+        saved = state.load_memory()
+        assert saved.project_name == "Calculator"
+        assert [entry.role for entry in saved.conversations] == [
+            ConversationRole.USER,
+            ConversationRole.ASSISTANT,
+        ]
+        assert saved.conversations[0].content == message
+        assert [entry.title for entry in saved.decisions] == ["Use decimal arithmetic"]
+        exit_terminal(ui)
+    assert state.load_memory() == saved
+
+    explicit = [binary, "--workspace", str(workspace)]
+    with launch_terminal(tmp_path, 120, 36, explicit, env) as ui:
+        ui.wait(lambda: "Omnix CLI" in ui.text and message in ui.text)
+        submit_control(ui, "/new", "New conversation started.")
+        without_chat = saved.model_copy(update={"conversations": []})
+        assert state.load_memory() == without_chat
+        assert message not in ui.text
+        archived_conversations = [
+            json.loads(path.read_text(encoding="utf-8"))["conversations"]
+            for path in session_dir.glob("*.json")
+            if path.name != "active.json"
+        ]
+        expected_conversation = [entry.model_dump(mode="json") for entry in saved.conversations]
+        assert expected_conversation in archived_conversations
+        exit_terminal(ui)
+
+    with launch_terminal(workspace, 120, 36, [binary], env) as ui:
+        ui.wait(lambda: "Omnix CLI" in ui.text and "Calculator" in ui.text)
+        assert message not in ui.text
+        assert state.load_memory() == without_chat
+        submit_control(ui, "/resume", f"Resumed conversation: {message}")
+        assert state.load_memory() == saved
+        archives = {path: path.read_bytes() for path in session_dir.glob("*.json")}
+        interrupt_blocked_blueprint(ui, workspace)
+        assert state.load_memory() == saved
+        assert {path: path.read_bytes() for path in session_dir.glob("*.json")} == archives
+        exit_terminal(ui)
+
+    with launch_terminal(tmp_path, 120, 36, explicit, env) as ui:
+        ui.wait(lambda: "Omnix CLI" in ui.text and message in ui.text)
+        exit_terminal(ui)
+
+    assert state.load_memory() == saved
+    assert {path: path.read_bytes() for path in persisted_paths} == project_files
+    assert {path: path.read_bytes() for path in session_dir.glob("*.json")} == archives
+    assert not StateManager(tmp_path).project_dir.exists()
