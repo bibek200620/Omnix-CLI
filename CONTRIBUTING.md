@@ -96,6 +96,37 @@ The CLI package workflow runs the Linux smoke test on pull requests. It runs
 both Linux and macOS smoke tests on matching updates to `main` and on manual
 runs. The release workflow also verifies both native packages before upload.
 
+## Your first PR and your next one
+
+Pick one small check you can run end to end, in whichever part of the project
+you know best. Each example below names the working directory, the check, and
+the result to include in your PR description.
+
+**Engine (Python).** Add one focused pytest for a command you use, in a single
+file under `cli/engine/tests/`. Working directory: `cli/engine`. Check:
+`uv run --frozen pytest -q tests/<your_test_file>.py` and
+`uv run --frozen ruff check omnix_cli tests`. Include the passing test output
+in your PR description. The workspace-paths project (#25) tracks this area;
+issue #66 (opening the same workspace through `omnix.exe` in PowerShell) is a
+concrete follow-up there.
+
+**Terminal (Rust).** Add one focused unit test for a key handler or command in
+`cli/terminal/src/main.rs`. Working directory: the repository root. Check:
+`cargo test --locked --manifest-path cli/terminal/Cargo.toml <your_test_name>`.
+Include the passing test output in your PR description. Issue #63 is a starting
+point of this shape, and #62 is a concrete follow-up; the parent project (#1)
+tracks full native terminal end-to-end coverage.
+
+**Documentation.** Check that a guide's links and copyable commands still work.
+Working directory: the repository root. Check: open every relative link from
+the document and run each command block in a disposable folder. Include the
+commands you ran and their output, or your fix, in your PR description. Issues
+#60 and #61 are examples of this shape.
+
+After your first PR merges, the maintainer can point you to the specific
+follow-up in the same project and offer one focused review of your proposed
+approach before you start on it.
+
 ## Contributor credits
 
 The [contributor credits](https://github.com/bibek200620/Omnix-CLI/blob/contributor-credits/CONTRIBUTORS.md)
