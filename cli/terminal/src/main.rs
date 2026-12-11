@@ -2449,6 +2449,26 @@ mod tests {
     }
 
     #[test]
+    fn enter_inserts_then_submits_a_slash_command_once() {
+        let mut app = App::default();
+        for character in "/res".chars() {
+            app.handle_key(KeyCode::Char(character), KeyModifiers::NONE);
+        }
+        assert!(app.palette_open);
+
+        assert_eq!(app.handle_key(KeyCode::Enter, KeyModifiers::NONE), None);
+        assert_eq!(app.input, "/resume ");
+        assert!(!app.palette_open);
+        assert!(!app.busy);
+
+        let request = app.handle_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(request.as_deref(), Some("/resume"));
+        assert!(app.input.is_empty());
+        assert!(app.busy);
+        assert_eq!(app.handle_key(KeyCode::Enter, KeyModifiers::NONE), None);
+    }
+
+    #[test]
     fn arrow_keys_scroll_an_empty_composer_not_input_history() {
         let mut app = App::default();
         app.focus = Focus::Composer;
