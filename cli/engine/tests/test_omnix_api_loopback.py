@@ -14,14 +14,19 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from typer.testing import CliRunner
 
-from omnix_cli.cli.commands import issues
+from omnix_cli.cli.commands import issues, omnix_account
 from omnix_cli.cli.main import app
+from omnix_cli.core.state_manager import StateManager
+from omnix_cli.integrations import omnix_auth
 from omnix_cli.integrations.omnix_auth import API_PREFIX, OmnixApi
 
 SYNTHETIC_PROJECT_ID = "loopback-fixture-project"
 SYNTHETIC_ACCESS_TOKEN = "loopback-fixture-access-token"
 SYNTHETIC_REFRESH_TOKEN = "loopback-fixture-refresh-token"
+SYNTHETIC_WORKSPACE_ID = "loopback-fixture-workspace"
+SYNTHETIC_LINKED_PROJECT_ID = "loopback-fixture-linked-project"
 SYNTHETIC_WORKSPACE_TASK_ID = "loopback-fixture-task-001"
+FIXTURE_PROJECT_NAME = "Fixture project"
 FIXTURE_ISSUE = {
     "id": "0560d22c-4047-4c33-b30c-dce343a522eb",
     "state": "open",
@@ -100,7 +105,14 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         self._record()
         parsed = urlparse(self.path)
         if parsed.path == f"{API_PREFIX}/status":
-            self._respond(200, {"linked": self.server.linked})  # type: ignore[attr-defined]
+            linked = self.server.linked  # type: ignore[attr-defined]
+            status = {"linked": linked, "project_name": FIXTURE_PROJECT_NAME}
+            if linked:
+                status.update(
+                    workspace_id=SYNTHETIC_WORKSPACE_ID,
+                    linked_project_id=SYNTHETIC_LINKED_PROJECT_ID,
+                )
+            self._respond(200, status)
             return
         if self._reject_issue_request():
             return
@@ -121,6 +133,16 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         payload = json.loads(self.rfile.read(length)) if length else None
         self._record(payload)
+        if parsed.path == f"{API_PREFIX}/link":
+            if payload != {"workspace_id": SYNTHETIC_WORKSPACE_ID}:
+                self._respond(404, {"detail": "fixture workspace not found"})
+                return
+            self.server.linked = True  # type: ignore[attr-defined]
+            self._respond(200, {"project_name": FIXTURE_PROJECT_NAME})
+            return
+        if parsed.path == f"{API_PREFIX}/token":
+            self._respond(401, {"detail": "fixture session expired"})
+            return
         if self._reject_issue_request():
             return
         if parsed.path.endswith("/github/sync"):
@@ -190,6 +212,73 @@ def test_real_client_sends_expected_method_and_path(loopback_api) -> None:
     assert loopback_api.server.recorded == [
         ("GET", f"{API_PREFIX}/github/issues?state=all", f"Bearer {SYNTHETIC_ACCESS_TOKEN}", None)
     ]
+
+
+def test_account_linking_issue_listing_and_expired_session(
+    loopback_api, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    state = StateManager(tmp_path)
+    state.init_project(project_name=FIXTURE_PROJECT_NAME)
+    loopback_api.server.linked = False
+    monkeypatch.setenv("OMNIX_API_URL", loopback_api.api_url)
+    # Keep the commands, local project lookup and HTTP client real. Replace the OS keyring.
+    for module in (omnix_account, issues, omnix_auth):
+        monkeypatch.setattr(module, "CredentialStore", lambda: loopback_api.store)
+
+    runner = CliRunner()
+
+    def run(*args: str):
+        result = runner.invoke(app, [*args, "--workspace", str(tmp_path)])
+        assert SYNTHETIC_ACCESS_TOKEN not in result.output
+        assert SYNTHETIC_REFRESH_TOKEN not in result.output
+        return result
+
+    before = run("status")
+    assert before.exit_code == 0
+    assert "Omnix CLI device: connected" in before.stdout
+    assert "Workspace: not linked" in before.stdout
+    assert "Workspace ID:" not in before.stdout
+
+    link = run("link", "--workspace-id", SYNTHETIC_WORKSPACE_ID)
+    assert link.exit_code == 0
+    assert f"Linked {FIXTURE_PROJECT_NAME} to {SYNTHETIC_WORKSPACE_ID}." in link.stdout
+
+    after = run("status")
+    assert after.exit_code == 0
+    assert f"Workspace ID: {SYNTHETIC_WORKSPACE_ID}" in after.stdout
+    assert f"Omnix project ID: {SYNTHETIC_LINKED_PROJECT_ID}" in after.stdout
+
+    listed = run("issues", "list", "--repository", "acme/app")
+    assert listed.exit_code == 0
+    assert "acme/app #14: Keep issue context" in listed.stdout
+    assert f"Issue ID: {FIXTURE_ISSUE['id']}" in listed.stdout
+    assert "acme/notes" not in listed.stdout
+
+    loopback_api.server.issue_error_status = 503
+    unavailable = run("issues", "list", "--repository", "acme/app")
+    assert unavailable.exit_code == 1
+    assert "Try again when the Omnix service is available." in unavailable.stderr
+    assert not unavailable.stdout
+
+    loopback_api.server.issue_error_status = None
+    loopback_api.store.credentials["access_expires_at"] = 0
+    expired = run("issues", "list", "--repository", "acme/app")
+    assert expired.exit_code == 1
+    assert isinstance(expired.exception, SystemExit)
+    assert "Omnix login expired or was revoked. Run `omnix login` again." in expired.stderr
+    assert not expired.stdout
+    assert "Traceback" not in expired.output
+
+    assert [request[:2] for request in loopback_api.server.recorded] == [
+        ("GET", f"{API_PREFIX}/status"),
+        ("POST", f"{API_PREFIX}/link"),
+        ("GET", f"{API_PREFIX}/status"),
+        ("GET", f"{API_PREFIX}/github/issues?state=all&repository=acme%2Fapp"),
+        ("GET", f"{API_PREFIX}/github/issues?state=all&repository=acme%2Fapp"),
+        ("POST", f"{API_PREFIX}/token"),
+    ]
+    assert loopback_api.server.recorded[1][3] == {"workspace_id": SYNTHETIC_WORKSPACE_ID}
+    assert loopback_api.server.recorded[-1][3]["grant_type"] == "refresh_token"
 
 
 def test_issues_list_through_real_client_against_loopback(
