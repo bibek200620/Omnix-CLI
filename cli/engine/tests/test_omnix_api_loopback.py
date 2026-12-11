@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import copy
 import json
-import os
 import re
 import threading
 import time
@@ -90,9 +89,21 @@ class LoopbackHandler(BaseHTTPRequestHandler):
     def _issues(self) -> list[dict[str, Any]]:
         return self.server.issues  # type: ignore[attr-defined]
 
+    def _reject_issue_request(self) -> bool:
+        error_status = self.server.issue_error_status  # type: ignore[attr-defined]
+        if error_status is None:
+            return False
+        self._respond(error_status, {"detail": f"fixture error: {SYNTHETIC_ACCESS_TOKEN}"})
+        return True
+
     def do_GET(self) -> None:
         self._record()
         parsed = urlparse(self.path)
+        if parsed.path == f"{API_PREFIX}/status":
+            self._respond(200, {"linked": self.server.linked})  # type: ignore[attr-defined]
+            return
+        if self._reject_issue_request():
+            return
         params = parse_qs(parsed.query)
         repository = params.get("repository", [None])[0]
         state = params.get("state", ["all"])[0]
@@ -109,8 +120,10 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         params = parse_qs(parsed.query)
         length = int(self.headers.get("Content-Length") or 0)
         payload = json.loads(self.rfile.read(length)) if length else None
+        self._record(payload)
+        if self._reject_issue_request():
+            return
         if parsed.path.endswith("/github/sync"):
-            self._record(payload)
             repository = params.get("repository", [None])[0]
             synced = sum(
                 1 for issue in self._issues() if issue["repository_full_name"] == repository
@@ -119,7 +132,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
             return
         prefix = "/github/issues/"
         if prefix in parsed.path and parsed.path.endswith("/links"):
-            self._record(payload)
             issue_id = parsed.path.split(prefix, 1)[1][: -len("/links")]
             for issue in self._issues():
                 if issue["id"] == issue_id:
@@ -132,7 +144,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
                     return
             self._respond(404, {"detail": "issue not found"})
             return
-        self._record(payload)
         self._respond(404, {"detail": "not found"})
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -146,20 +157,16 @@ def loopback_api(monkeypatch: pytest.MonkeyPatch):
 
     The server binds a dynamically assigned port on 127.0.0.1, uses synthetic
     credentials held in memory, and needs no network access beyond loopback.
-    A fixture-scoped NO_PROXY override keeps httpx from sending the request
-    through an environment proxy (HTTP_PROXY and friends), which would leave
-    loopback.
+    Disable environment proxies for this fixture. Its only endpoint is loopback.
     """
-    loopback_hosts = "127.0.0.1,localhost"
-    existing_no_proxy = os.environ.get("NO_PROXY") or os.environ.get("no_proxy")
-    if existing_no_proxy:
-        loopback_hosts = f"{loopback_hosts},{existing_no_proxy}"
-    monkeypatch.setenv("NO_PROXY", loopback_hosts)
-    monkeypatch.setenv("no_proxy", loopback_hosts)
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setenv("no_proxy", "*")
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), LoopbackHandler)
     server.recorded = []  # type: ignore[attr-defined]
     server.issues = copy.deepcopy([FIXTURE_ISSUE, OTHER_REPO_ISSUE])  # type: ignore[attr-defined]
+    server.linked = True  # type: ignore[attr-defined]
+    server.issue_error_status = None  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     store = FixtureCredentialStore()
@@ -198,6 +205,68 @@ def test_issues_list_through_real_client_against_loopback(
         "GET",
         f"{API_PREFIX}/github/issues?state=all",
     )
+
+
+@pytest.mark.parametrize(
+    ("linked", "status_code", "message"),
+    [
+        pytest.param(
+            False, 409, "Run `omnix link` from this project's directory and retry.", id="unlinked"
+        ),
+        pytest.param(True, 503, "Try again when the Omnix service is available.", id="unavailable"),
+        pytest.param(True, 409, "Omnix rejected the request (HTTP 409).", id="linked-conflict"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("args", "method", "endpoint"),
+    [
+        pytest.param(["list"], "GET", "/github/issues?state=all", id="list"),
+        pytest.param(
+            ["sync", "acme/app"], "POST", "/github/sync?repository=acme%2Fapp&state=all", id="sync"
+        ),
+        pytest.param(
+            [
+                "link",
+                FIXTURE_ISSUE["id"],
+                "--type",
+                "task",
+                "--target-id",
+                SYNTHETIC_WORKSPACE_TASK_ID,
+            ],
+            "POST",
+            f"/github/issues/{FIXTURE_ISSUE['id']}/links",
+            id="link",
+        ),
+    ],
+)
+def test_issue_failures_report_safe_recovery_steps(
+    loopback_api,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    linked: bool,
+    status_code: int,
+    message: str,
+    args: list[str],
+    method: str,
+    endpoint: str,
+) -> None:
+    loopback_api.server.linked = linked
+    loopback_api.server.issue_error_status = status_code
+    monkeypatch.setattr(issues, "_api", lambda workspace: loopback_api.client)
+
+    result = CliRunner().invoke(app, ["issues", *args, "--workspace", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert message in result.stderr
+    assert not result.stdout
+    assert "Traceback" not in result.output
+    assert SYNTHETIC_ACCESS_TOKEN not in result.output
+    assert SYNTHETIC_REFRESH_TOKEN not in result.output
+    expected_requests = [(method, f"{API_PREFIX}{endpoint}")]
+    if status_code == 409:
+        expected_requests.append(("GET", f"{API_PREFIX}/status"))
+    assert [request[:2] for request in loopback_api.server.recorded] == expected_requests
 
 
 def test_sync_targets_requested_repository_and_state(
