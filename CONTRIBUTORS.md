@@ -17,5 +17,6 @@ the pull requests they authored that merged into `main`.
 | Thanks, [@chenxiaokeng666-prog](https://github.com/chenxiaokeng666-prog), for your first contribution! | 1 |
 | Thanks, [@hub-mayank](https://github.com/hub-mayank), for your first contribution! | 1 |
 | Thanks, [@kr-subh](https://github.com/kr-subh), for your first contribution! | 1 |
+| Thanks, [@nikhi20-900](https://github.com/nikhi20-900), for your first contribution! | 1 |
 | Thanks, [@qorud02](https://github.com/qorud02), for your first contribution! | 1 |
 | Thanks, [@raushan23raj](https://github.com/raushan23raj), for your first contribution! | 1 |
