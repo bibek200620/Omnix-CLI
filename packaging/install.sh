@@ -1,6 +1,26 @@
 #!/usr/bin/env sh
 set -eu
 
+usage() {
+  printf '%s\n' \
+    'Usage: sh install.sh [--help|-h]' \
+    'Install Omnix on macOS arm64 or Linux x86_64.' \
+    'Requires Python 3.12 or newer, curl, tar, and shasum or sha256sum.' \
+    'Data directory: $OMNIX_DATA_HOME/omnix, then $XDG_DATA_HOME/omnix, then ~/.local/share/omnix.' \
+    'Launcher directory: $OMNIX_BIN_DIR, or ~/.local/bin by default.'
+}
+
+if [ "$#" -eq 1 ]; then
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+  esac
+fi
+if [ "$#" -ne 0 ]; then
+  printf '%s\n' 'Unexpected installer arguments.' >&2
+  usage >&2
+  exit 2
+fi
+
 repo="bibek200620/Omnix-CLI"
 system=$(uname -s)
 machine=$(uname -m)

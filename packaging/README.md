@@ -29,6 +29,8 @@ curl -fL https://github.com/bibek200620/Omnix-CLI/releases/latest/download/insta
 sh omnix-install.sh
 ```
 
+Run `sh omnix-install.sh --help` to see the requirements and install directories.
+
 Running the same command again upgrades the application runtime in place. The CLI
 keeps project state in each workspace's `.project/` directory and credentials in the
 operating system keyring; installation does not modify either.
