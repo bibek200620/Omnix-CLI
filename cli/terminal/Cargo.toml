@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 crossterm = "0.29"
-ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "unstable-rendered-line-info"] }
 unicode-segmentation = "1"
 unicode-width = "0.2"
 serde = { version = "1", features = ["derive"] }

@@ -61,7 +61,8 @@ remain literal.
   also moves the transcript. Editing supports normal cursor movement, Unicode, paste,
   selection and history through prompt_toolkit.
 - Tab/Shift+Tab moves focus between available regions. PageUp/PageDown scrolls the
-  transcript; output does not move focus away from the composer.
+  transcript by displayed rows, including wrapped text. At the bottom, the newest
+  text stays visible as it arrives. Output does not move focus away from the composer.
 - Ctrl+C requests interruption of running work. At idle, a second Ctrl+C exits after
   an exit hint. Escape closes the context view and restores input focus.
 - Space in the transcript toggles the selected generated-artifact patch; `/changes`
