@@ -29,6 +29,24 @@ curl -fL https://github.com/bibek200620/Omnix-CLI/releases/latest/download/insta
 sh omnix-install.sh
 ```
 
+### Troubleshooting: `omnix: command not found`
+
+If the installer completed but your shell cannot find `omnix`, check the launcher directly:
+
+```sh
+~/.local/bin/omnix --version
+```
+
+If that works, the installation is present and only `PATH` needs updating. Add the install directory to the current shell session:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+command -v omnix
+omnix --version
+```
+
+To make the change persistent, add the same `export PATH="$HOME/.local/bin:$PATH"` line to `~/.bashrc` for interactive Bash shells or `~/.zshrc` for interactive Zsh shells. Open a new terminal and repeat the two verification commands. Login Bash shells may read `~/.bash_profile` instead; add the export there or have that file source `~/.bashrc`.
+
 Running the same command again upgrades the application runtime in place. The CLI
 keeps project state in each workspace's `.project/` directory and credentials in the
 operating system keyring; installation does not modify either.
