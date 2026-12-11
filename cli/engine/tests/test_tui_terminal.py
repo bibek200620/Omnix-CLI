@@ -81,6 +81,10 @@ class Terminal:
                 self.drain()
                 return
             if self.process.poll() is not None:
+                # The child can exit between polls with final output still queued.
+                self.drain()
+                if predicate():
+                    return
                 break
         raise AssertionError(
             f"{description} not reached (process status: {self.process.poll()}):\n{self.text}"
@@ -178,6 +182,17 @@ def native_terminal(tmp_path: Path, native_cli: tuple[str, dict[str, str]]) -> I
     with launch_terminal(tmp_path, 120, 36, [binary], env) as ui:
         ui.wait(lambda: "Omnix CLI" in ui.text, description="Native terminal startup")
         yield ui
+
+
+def test_terminal_wait_for_exit_handles_exit_between_polls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with launch_terminal(tmp_path, 80, 24, [sys.executable, "-c", "pass"], {}) as ui:
+        exit_status = ui.process.wait(5)
+        # The child can exit between the predicate's poll and the loop's poll.
+        running = iter([None])
+        monkeypatch.setattr(ui.process, "poll", lambda: next(running, exit_status))
+        assert ui.wait_for_exit() == 0
 
 
 def test_native_plain_session_commands_return_to_prompt(
