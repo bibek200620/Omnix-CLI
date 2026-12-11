@@ -51,6 +51,11 @@ commands use `gh release view` to resolve one release tag, then download both
 files from that tag so a new release published between requests cannot mix the
 archive and checksum list.
 
+Sign in with `gh auth login` before looking up the tag or checking the build
+attestation with GitHub CLI. To verify the checksum for a known public release
+without signing in, replace the `tag=$(gh release view ...)` line with the
+release tag, such as `tag=v0.2.0 && \`.
+
 For a Mac with Apple silicon, run this in a shell with `gh`, `curl`, and
 `shasum` installed:
 
