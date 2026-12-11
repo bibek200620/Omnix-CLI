@@ -82,11 +82,12 @@ provider, model, and provider response. Check another role by passing its name.
    `--workspace`. Do not paste keys into issue reports.
 4. For an unknown provider, use a registered name from the table. Omnix accepts
    the assignment locally before resolving the provider during a request.
-5. After local checks, use `ping` only when ready to send a request. An
-   authentication error requires checking the key and account permissions;
-   other request errors can indicate model access, rate limits, or connectivity.
-   A "live generation is not implemented" error means the selected adapter is
-   still a placeholder; it is not an authentication failure.
+5. After local checks, use `ping` only when ready to send a request. For OpenAI
+   HTTP 401 or 403, check `OPENAI_API_KEY` and its access to the assigned model.
+   For HTTP 404, check the model ID in `omnix models` and the endpoint. For HTTP
+   429, check quota or wait for the rate limit to reset. For a connection error,
+   check connectivity and `OPENAI_BASE_URL` before retrying. A "live generation
+   is not implemented" error means the selected adapter is still a placeholder.
 
 For OpenAI-compatible endpoints, `OPENAI_BASE_URL` defaults to
 `https://api.openai.com/v1`; the adapter appends `/responses`. A custom endpoint
