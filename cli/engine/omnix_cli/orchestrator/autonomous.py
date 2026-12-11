@@ -21,8 +21,10 @@ from omnix_cli.agents.qa.models import QAAgentResult
 from omnix_cli.agents.repair.agent import RepairAgent
 from omnix_cli.agents.repair.models import RepairAgentResult
 from omnix_cli.core.exceptions import (
+    BuildHistoryReadError,
     OmnixError,
     ProjectAlreadyInitializedError,
+    ProjectNotInitializedError,
 )
 from omnix_cli.core.settings import Settings
 from omnix_cli.core.state_manager import StateManager
@@ -230,6 +232,9 @@ class AutonomousOrchestrator:
             self._emit(f"Build {report.run_id} finished with {report.outcome}")
             return report
 
+        except BuildHistoryReadError:
+            # The failure handler also persists the report and would retry the history update.
+            raise
         except Exception as exc:
             self._record_failure_if_missing(report, BuildPhase.FINALIZE, exc)
             self._record_decision(
@@ -728,13 +733,9 @@ class AutonomousOrchestrator:
             return None
 
     def _persist_report(self, report: BuildReport) -> None:
-        self.state_manager.save_build_report(report)
-        self._upsert_history(report)
-
-    def _upsert_history(self, report: BuildReport) -> None:
         try:
             history = self.state_manager.load_build_history()
-        except OmnixError:
+        except ProjectNotInitializedError:
             history = BuildHistory()
 
         entry = BuildHistoryEntry(
@@ -758,6 +759,7 @@ class AutonomousOrchestrator:
         else:
             history.runs.append(entry)
 
+        self.state_manager.save_build_report(report)
         self.state_manager.save_build_history(history)
 
     def _recover_incomplete_latest_run(self) -> None:

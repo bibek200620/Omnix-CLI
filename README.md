@@ -172,6 +172,9 @@ Run `omnix COMMAND --help` for flags and examples. The
 workspaces, GitHub issues, and publishing tasks and decisions.
 If `omnix tasks` or `omnix decisions` reports malformed local records, the
 error names `.project/cli_records.json` and leaves it unchanged for recovery.
+If `omnix build` or `omnix builds` reports a history error, check the permissions
+on `.project/build/build_history.json` or restore a valid copy before retrying.
+Per-run reports remain under `.project/build/build_runs/`.
 
 ## Repository and support
 

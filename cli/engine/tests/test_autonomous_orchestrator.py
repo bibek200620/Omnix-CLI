@@ -515,6 +515,83 @@ def test_build_cli_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert "Successful Builds:  1" in history_result.output
 
 
+def test_build_creates_and_appends_history(tmp_path: Path) -> None:
+    sm = _initialized_state(tmp_path)
+    orchestrator = AutonomousOrchestrator(sm, phase_runner=FakePhaseRunner(sm, qa_scores=[95]))
+
+    assert not sm.build_history_path.exists()
+    first = asyncio.run(orchestrator.build("First build"))
+    first_history = sm.load_build_history()
+    second = asyncio.run(orchestrator.build("Second build"))
+
+    assert first.run_id == "build_0001"
+    assert second.run_id == "build_0002"
+    history = sm.load_build_history()
+    assert history.runs[:1] == first_history.runs
+    assert [(run.run_id, run.outcome) for run in history.runs] == [
+        (first.run_id, BuildOutcome.SUCCESS),
+        (second.run_id, BuildOutcome.SUCCESS),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("invalid_history", "fail_on_read", "recovery_hint"),
+    [
+        pytest.param(None, 2, "Check the file and its permissions", id="initial-update"),
+        pytest.param(None, 3, "Check the file and its permissions", id="in-progress-update"),
+        pytest.param(b"{", None, "Restore a valid copy", id="invalid-json"),
+        pytest.param(b'{"runs": [42]}', None, "Restore a valid copy", id="invalid-schema"),
+        pytest.param(b"\xff", None, "Restore a valid copy", id="invalid-utf8"),
+    ],
+)
+def test_build_history_read_failure_preserves_index_and_reports(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    invalid_history: bytes | None,
+    fail_on_read: int | None,
+    recovery_hint: str,
+) -> None:
+    from omnix_cli.orchestrator import autonomous
+
+    sm = _initialized_state(tmp_path)
+    orchestrator = AutonomousOrchestrator(sm, phase_runner=FakePhaseRunner(sm, qa_scores=[95]))
+    asyncio.run(orchestrator.build("First build"))
+    asyncio.run(orchestrator.build("Second build"))
+    if invalid_history is not None:
+        sm.build_history_path.write_bytes(invalid_history)
+
+    def saved_reports() -> dict[Path, bytes]:
+        return {path: path.read_bytes() for path in sm.build_runs_dir.glob("*/*.json")}
+
+    original_index = sm.build_history_path.read_bytes()
+    original_reports = saved_reports()
+    read_text = Path.read_text
+    history_reads = 0
+
+    def read_with_failure(path: Path, *args: str, **kwargs: str) -> str:
+        nonlocal history_reads, original_index, original_reports
+        if path == sm.build_history_path:
+            history_reads += 1
+            if history_reads == fail_on_read:
+                original_index = path.read_bytes()
+                original_reports = saved_reports()
+                raise PermissionError("injected history read failure")
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_with_failure)
+    monkeypatch.setattr(
+        autonomous, "DefaultBuildPhaseRunner", lambda state: FakePhaseRunner(state, qa_scores=[95])
+    )
+
+    result = CliRunner().invoke(app, ["build", "Third build", "-w", str(tmp_path)])
+
+    assert result.exit_code == 1, result.output
+    assert str(sm.build_history_path) in result.stderr
+    assert recovery_hint in result.stderr
+    assert sm.build_history_path.read_bytes() == original_index
+    assert saved_reports() == original_reports
+
+
 def test_build_status_without_report_fails(tmp_path: Path) -> None:
     _initialized_state(tmp_path)
     runner = CliRunner()
