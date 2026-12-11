@@ -103,6 +103,9 @@ omnix chat "Help me define the first milestone for this project."
 role assignments and `omnix config --help` for configuration options. Linking an
 Omnix account is a separate setup step for workspace features.
 
+See [Configure providers by role](docs/providers.md) for each registered
+provider's key variable, current adapter support, and local troubleshooting.
+
 ## How Omnix handles work
 
 ```mermaid
