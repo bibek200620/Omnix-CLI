@@ -388,7 +388,7 @@ struct App {
     account_status: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Focus {
     Composer,
     Transcript,
@@ -607,18 +607,18 @@ impl App {
             (KeyCode::Char('d'), KeyModifiers::CONTROL) if self.input.is_empty() => {
                 self.running = false;
             }
+            (KeyCode::BackTab, _) | (KeyCode::Tab, KeyModifiers::SHIFT) => {
+                self.focus = match self.focus {
+                    Focus::Composer if self.context_open => Focus::Context,
+                    Focus::Composer | Focus::Context => Focus::Transcript,
+                    Focus::Transcript => Focus::Composer,
+                };
+            }
             (KeyCode::Tab, _) if !self.palette_open => {
                 self.focus = match self.focus {
                     Focus::Composer => Focus::Transcript,
                     Focus::Transcript if self.context_open => Focus::Context,
                     Focus::Transcript | Focus::Context => Focus::Composer,
-                };
-            }
-            (KeyCode::BackTab, _) | (KeyCode::Tab, KeyModifiers::SHIFT) => {
-                self.focus = match self.focus {
-                    Focus::Composer if self.context_open => Focus::Context,
-                    Focus::Composer | Focus::Transcript => Focus::Transcript,
-                    Focus::Context => Focus::Transcript,
                 };
             }
             (KeyCode::Char(' '), _) if self.focus == Focus::Transcript => {
@@ -2333,6 +2333,63 @@ mod tests {
         assert_eq!(app.handle_key(KeyCode::Enter, KeyModifiers::SHIFT), None);
         assert_eq!(app.input, "\n");
         assert!(!app.busy);
+    }
+
+    #[test]
+    fn reverse_tab_cycles_focus_with_context_closed() {
+        for (code, modifiers) in [
+            (KeyCode::BackTab, KeyModifiers::SHIFT),
+            (KeyCode::Tab, KeyModifiers::SHIFT),
+        ] {
+            let mut app = App::default();
+            app.handle_key(KeyCode::Tab, KeyModifiers::NONE);
+            assert_eq!(app.focus, Focus::Transcript);
+            app.handle_key(code, modifiers);
+            assert_eq!(app.focus, Focus::Composer, "{code:?}");
+            app.handle_key(code, modifiers);
+            assert_eq!(app.focus, Focus::Transcript, "{code:?}");
+        }
+    }
+
+    #[test]
+    fn reverse_tab_cycles_focus_with_context_open() {
+        for (code, modifiers) in [
+            (KeyCode::BackTab, KeyModifiers::SHIFT),
+            (KeyCode::Tab, KeyModifiers::SHIFT),
+        ] {
+            let mut app = App {
+                context_open: true,
+                ..App::default()
+            };
+            for focus in [Focus::Context, Focus::Transcript, Focus::Composer] {
+                app.handle_key(code, modifiers);
+                assert_eq!(app.focus, focus, "{code:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn plain_tab_cycles_focus_forward_with_context_open() {
+        let mut app = App {
+            context_open: true,
+            ..App::default()
+        };
+        for focus in [Focus::Transcript, Focus::Context, Focus::Composer] {
+            app.handle_key(KeyCode::Tab, KeyModifiers::NONE);
+            assert_eq!(app.focus, focus);
+        }
+    }
+
+    #[test]
+    fn plain_tab_inserts_the_selected_palette_command() {
+        let mut app = App::default();
+        app.paste("/contex");
+        assert!(app.palette_open);
+
+        assert_eq!(app.handle_key(KeyCode::Tab, KeyModifiers::NONE), None);
+        assert_eq!(app.input, "/context ");
+        assert_eq!(app.focus, Focus::Composer);
+        assert!(!app.palette_open);
     }
 
     #[test]
