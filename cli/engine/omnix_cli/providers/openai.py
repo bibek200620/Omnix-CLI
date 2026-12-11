@@ -62,18 +62,32 @@ class OpenAIProvider(BaseProvider):
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
             if status_code in {401, 403}:
-                msg = f"OpenAI authentication failed with status {status_code}."
+                msg = (
+                    f"OpenAI authentication failed with status {status_code}. "
+                    "Check OPENAI_API_KEY and its access to the configured model, then retry."
+                )
                 raise ProviderAuthenticationError(msg) from exc
-            msg = f"OpenAI request failed with status {status_code}: {exc.response.text}"
+            msg = (
+                f"OpenAI request failed with status {status_code}. {_request_recovery(status_code)}"
+            )
             raise ProviderRequestError(msg) from exc
         except httpx.HTTPError as exc:
-            msg = f"OpenAI request failed: {exc}"
+            msg = (
+                "OpenAI request could not complete. "
+                "Check your connection and OPENAI_BASE_URL, then retry."
+            )
             raise ProviderRequestError(msg) from exc
         finally:
             if should_close_client:
                 await client.aclose()
 
-        payload_data: object = response.json()
+        try:
+            payload_data: object = response.json()
+        except ValueError as exc:
+            msg = (
+                "OpenAI returned invalid JSON. Check that OPENAI_BASE_URL serves the Responses API."
+            )
+            raise ProviderRequestError(msg) from exc
         if not isinstance(payload_data, Mapping):
             msg = "OpenAI response was not a JSON object."
             raise ProviderRequestError(msg)
@@ -117,3 +131,12 @@ class OpenAIProvider(BaseProvider):
 
         msg = "OpenAI response did not include text output."
         raise ProviderRequestError(msg)
+
+
+def _request_recovery(status_code: int) -> str:
+    if status_code >= 500:
+        return "Retry when the provider is available."
+    return {
+        404: "Run `omnix models` and check the model ID and OPENAI_BASE_URL.",
+        429: "Check your quota or wait for the rate limit to reset before retrying.",
+    }.get(status_code, "Check the model assignment and OPENAI_BASE_URL before retrying.")
