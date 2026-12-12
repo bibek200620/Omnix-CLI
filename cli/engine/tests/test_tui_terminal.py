@@ -219,6 +219,88 @@ def test_native_plain_session_commands_return_to_prompt(
     assert state.load_memory().conversations == memory.conversations
 
 
+@pytest.mark.parametrize(
+    ("options", "first_request", "status", "diagnostic"),
+    [
+        pytest.param(["--fail-on-error"], "", 0, "", id="success"),
+        pytest.param(
+            ["--fail-on-error"], "/blueprint\n", 1, "Command exited with status 1", id="command"
+        ),
+        pytest.param(
+            ["--fail-on-error"], "/unknown-command\n", 1, "Unknown command", id="bridge-error"
+        ),
+        pytest.param([], "/blueprint\n", 0, "Command exited with status 1", id="default-continues"),
+    ],
+)
+def test_native_plain_piped_requests(
+    tmp_path: Path,
+    native_cli: tuple[str, dict[str, str]],
+    options: list[str],
+    first_request: str,
+    status: int,
+    diagnostic: str,
+) -> None:
+    binary, env = native_cli
+    result = subprocess.run(
+        [binary, "tui", "--plain", *options],
+        input=f'{first_request}/init --project-name "Piped project"\n/exit\n',
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == status, result.stdout + result.stderr
+    assert diagnostic in result.stdout
+    assert ("Initialized Omnix CLI project" in result.stdout) == (status == 0)
+    assert StateManager(tmp_path).blueprint_path.exists() == (status == 0)
+
+
+def test_native_plain_stops_after_failed_handoff(
+    tmp_path: Path, native_cli: tuple[str, dict[str, str]]
+) -> None:
+    binary, env = native_cli
+    fixture = tmp_path / "handoff.py"
+    fixture.write_text(
+        """import json
+import sys
+
+print(json.dumps({"version": 1, "event": "ready"}), flush=True)
+for line in sys.stdin:
+    request = json.loads(line)
+    if request["type"] == "shutdown":
+        break
+    print(json.dumps({
+        "version": 1, "event": "handoff", "id": request["id"],
+        "argv": [sys.executable, "-c", "raise SystemExit(7)"],
+    }), flush=True)
+""",
+        encoding="utf-8",
+    )
+    python = tmp_path / "engine"
+    python.write_text(
+        '#!/bin/sh\nexec "$FIXTURE_PYTHON" "$FIXTURE_SCRIPT"\n', encoding="utf-8"
+    )
+    python.chmod(0o755)
+    result = subprocess.run(
+        [binary, "tui", "--plain", "--fail-on-error"],
+        input="/handoff\n/help\n",
+        cwd=tmp_path,
+        env={
+            **env,
+            "OMNIX_PYTHON": str(python),
+            "FIXTURE_PYTHON": sys.executable,
+            "FIXTURE_SCRIPT": str(fixture),
+        },
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Interactive command exited with status 7." in result.stdout
+    assert "Enter sends a message" not in result.stdout
+
+
 @pytest.mark.parametrize("columns,rows", [(120, 36), (80, 24), (60, 20), (40, 16)])
 def test_real_terminal_welcome_catalog_resize_and_clean_exit(
     tmp_path: Path,
