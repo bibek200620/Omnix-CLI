@@ -219,6 +219,74 @@ def test_native_plain_session_commands_return_to_prompt(
     assert state.load_memory().conversations == memory.conversations
 
 
+@pytest.mark.parametrize("mode", ["idle", "interrupted", "completed", "stdout-closed"])
+def test_native_terminal_clears_busy_state_after_bridge_disconnect(
+    tmp_path: Path, native_cli: tuple[str, dict[str, str]], mode: str
+) -> None:
+    binary, env = native_cli
+    script = tmp_path / "bridge.py"
+    script.write_text(
+        """import json
+import os
+import sys
+from pathlib import Path
+
+
+def emit(event, **fields):
+    print(json.dumps({"version": 1, "event": event, **fields}), flush=True)
+
+
+Path("bridge.pid").write_text(str(os.getpid()))
+mode = os.environ["BRIDGE_MODE"]
+emit("ready", commands=[{"name": "blueprint", "description": "Read project blueprint"}])
+if mode != "idle":
+    request = json.loads(sys.stdin.readline())
+    with Path("requests.jsonl").open("a") as log:
+        print(json.dumps(request), file=log)
+    emit("started", id=request["id"], command="fixture command")
+    if mode == "completed":
+        emit("complete", id=request["id"], exit_code=0)
+    if mode == "stdout-closed":
+        os.close(sys.stdout.fileno())
+        sys.stdin.read()
+""",
+        encoding="utf-8",
+    )
+    launcher = tmp_path / "fake-python"
+    launcher.write_text(
+        '#!/bin/sh\nexec "$BRIDGE_PYTHON" "$BRIDGE_SCRIPT"\n', encoding="utf-8"
+    )
+    launcher.chmod(0o755)
+    bridge_env = {
+        **env,
+        "OMNIX_PYTHON": str(launcher),
+        "BRIDGE_PYTHON": sys.executable,
+        "BRIDGE_SCRIPT": str(script),
+        "BRIDGE_MODE": mode,
+    }
+    with launch_terminal(tmp_path, 140, 36, [binary], bridge_env) as ui:
+        ui.wait(lambda: "Omnix CLI" in ui.text)
+        if mode != "idle":
+            ui.send(b"/blueprint --workspace .\r")
+        ui.wait(
+            lambda: "Python engine disconnected. Reopen Omnix to continue." in ui.text,
+            timeout=4,
+            description="Engine disconnect and recovery guidance",
+        )
+        assert ("Request interrupted." in ui.text) == (mode in {"interrupted", "stdout-closed"})
+        assert ("Finished successfully." in ui.text) == (mode == "completed")
+        with pytest.raises(ProcessLookupError):
+            os.kill(int((tmp_path / "bridge.pid").read_text()), 0)
+
+        # /exit passes through the same busy-state check as other local commands.
+        ui.send(b"/exit\r\r")
+        assert ui.wait_for_exit() == 0
+        ui.assert_mode_restored()
+
+    if mode != "idle":
+        assert len((tmp_path / "requests.jsonl").read_text().splitlines()) == 1
+
+
 @pytest.mark.parametrize("columns,rows", [(120, 36), (80, 24), (60, 20), (40, 16)])
 def test_real_terminal_welcome_catalog_resize_and_clean_exit(
     tmp_path: Path,
