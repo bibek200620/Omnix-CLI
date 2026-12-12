@@ -60,6 +60,62 @@ def test_blueprint_command_can_print_json(tmp_path: Path) -> None:
     assert payload["features"] == []
 
 
+def _write_invalid_utf8(path: Path) -> bytes:
+    path.write_bytes(b'{"project_name": "\xff\xfe"}')
+    return path.read_bytes()
+
+
+def test_blueprint_command_reports_invalid_utf8_without_traceback(
+    tmp_path: Path,
+) -> None:
+    state_manager = StateManager(tmp_path)
+    state_manager.init_project(project_name="CRM")
+    original = _write_invalid_utf8(state_manager.blueprint_path)
+
+    result = runner.invoke(app, ["blueprint", "--workspace", str(tmp_path), "--json"])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert str(state_manager.blueprint_path) in result.stderr
+    assert "invalid UTF-8" in result.stderr
+    assert "Traceback" not in result.stdout + result.stderr
+    assert state_manager.blueprint_path.read_bytes() == original
+
+
+def test_models_command_reports_invalid_utf8_without_traceback(
+    tmp_path: Path,
+) -> None:
+    state_manager = StateManager(tmp_path)
+    state_manager.init_project(project_name="CRM")
+    original = _write_invalid_utf8(state_manager.models_path)
+
+    result = runner.invoke(app, ["models", "--workspace", str(tmp_path), "--json"])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert str(state_manager.models_path) in result.stderr
+    assert "invalid UTF-8" in result.stderr
+    assert "Traceback" not in result.stdout + result.stderr
+    assert state_manager.models_path.read_bytes() == original
+
+
+def test_blueprint_command_loads_valid_utf8_with_unicode(tmp_path: Path) -> None:
+    state_manager = StateManager(tmp_path)
+    state_manager.init_project(project_name="CRM")
+    state_manager.blueprint_path.write_text(
+        '{"project_name": "CRM", "description": "Caf\u00e9 \u4e16\u754c \U0001f600", '
+        '"features": []}',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["blueprint", "--workspace", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["project_name"] == "CRM"
+    assert "\u4e16\u754c" in payload["description"]
+
+
 def test_architect_command_runs_configured_provider_and_persists_blueprint(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

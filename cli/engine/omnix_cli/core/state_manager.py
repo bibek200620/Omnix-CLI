@@ -591,6 +591,9 @@ class StateManager:
 
         try:
             return model_type.model_validate_json(path.read_text(encoding="utf-8"))
+        except UnicodeDecodeError as exc:
+            msg = f"Could not decode project state in {path}: invalid UTF-8 encoding."
+            raise ProjectStateValidationError(msg) from exc
         except ValidationError as exc:
             msg = f"Invalid project state in {path}: {exc}"
             raise ProjectStateValidationError(msg) from exc
