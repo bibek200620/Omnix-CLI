@@ -42,6 +42,9 @@ jobs:
       - name: Install uv
         run: python -m pip install "uv==0.11.22"
 
+      - name: Verify engine and native CLI versions agree
+        run: python packaging/check_cli_version_parity.py
+
       - name: Set up Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt
 
@@ -60,6 +63,7 @@ jobs:
         run: >-
           uv run --directory cli/engine --frozen --extra dev pytest -q
           tests/test_tui.py tests/test_tui_terminal.py tests/test_tui_bridge.py
+          tests/test_cli_version_parity.py
 
       - name: Build and verify the unified entry point
         env:

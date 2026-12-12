@@ -38,17 +38,7 @@ jobs:
       - name: Verify release versions
         env:
           RELEASE_TAG: ${{ inputs.tag }}
-        run: |
-          python - <<'PY'
-          import os, tomllib
-          from pathlib import Path
-
-          engine = tomllib.loads(Path("cli/engine/pyproject.toml").read_text())["project"]["version"]
-          native = tomllib.loads(Path("cli/terminal/Cargo.toml").read_text())["package"]["version"]
-          tag = os.environ["RELEASE_TAG"]
-          if tag != f"v{engine}" or engine != native:
-              raise SystemExit("Tag, engine version, and native version must agree.")
-          PY
+        run: python packaging/check_cli_version_parity.py --release-tag "$RELEASE_TAG"
       - name: Set up build tools
         run: |
           rustup update stable
