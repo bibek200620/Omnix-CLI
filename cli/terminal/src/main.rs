@@ -319,6 +319,12 @@ impl EngineBridge {
         self.input.write_all(b"\n")?;
         self.input.flush()
     }
+
+    fn stop_disconnected(&mut self) {
+        // A child that closed stdout may still be alive and waiting on stdin.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 fn bridge_request_type(text: &str) -> &'static str {
@@ -331,6 +337,9 @@ fn bridge_request_type(text: &str) -> &'static str {
 
 impl Drop for EngineBridge {
     fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(Some(_))) {
+            return;
+        }
         let _ = self.send(serde_json::json!({"version": 1, "type": "shutdown"}));
         let _ = self.child.wait();
     }
@@ -834,6 +843,20 @@ impl App {
         self.trim_transcript();
     }
 
+    fn bridge_disconnected(&mut self) {
+        let notice = "Python engine disconnected. Reopen Omnix to continue.";
+        let message = if self.active_request.take().is_some() {
+            format!("Request interrupted. {notice}")
+        } else {
+            notice.into()
+        };
+        self.busy = false;
+        self.welcome = false;
+        self.notice = Some(notice.into());
+        self.transcript.push(TranscriptItem::Text(message));
+        self.trim_transcript();
+    }
+
     fn after_edit(&mut self) {
         // Insertion or deletion can join characters across the edit.
         if !self
@@ -1148,6 +1171,8 @@ fn main() -> io::Result<()> {
                             }
                         } else {
                             app.busy = false;
+                            app.notice =
+                                Some("Reopen Omnix to connect to the Python engine.".into());
                             app.transcript.push(TranscriptItem::Text(
                                 "No Python engine is available; the request was not sent.".into(),
                             ));
@@ -1186,10 +1211,20 @@ fn main() -> io::Result<()> {
                 _ => continue,
             }
         }
-        if let Some(bridge) = &bridge {
-            while let Ok(event) = bridge.events.try_recv() {
-                app.receive(event);
-                redraw = true;
+        while let Some(connection) = &bridge {
+            match connection.events.try_recv() {
+                Ok(event) => {
+                    app.receive(event);
+                    redraw = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if let Some(mut disconnected) = bridge.take() {
+                        disconnected.stop_disconnected();
+                    }
+                    app.bridge_disconnected();
+                    redraw = true;
+                }
             }
         }
         if let Some(argv) = app.pending_handoff.take() {
