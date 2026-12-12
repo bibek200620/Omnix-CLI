@@ -206,20 +206,26 @@ class StateManager:
         Unreadable or malformed artifact files are skipped, unless ``strict`` is
         true, in which case the first one raises ``ProjectStateValidationError``.
         """
+        artifacts, _ = self.list_artifacts_with_skips(strict=strict)
+        return artifacts
 
+    def list_artifacts_with_skips(self, *, strict: bool = False) -> tuple[list[Artifact], int]:
+        """List artifacts and count unreadable records skipped in non-strict mode."""
         if not self.artifacts_dir.exists():
-            return []
+            return [], 0
 
         artifacts: list[Artifact] = []
+        skipped = 0
         for path in self.artifacts_dir.glob("*.json"):
             try:
                 artifact = self._load_model(path, Artifact)
-                artifacts.append(artifact)
             except (ProjectStateValidationError, ProjectNotInitializedError):
                 if strict:
                     raise
-                continue
-        return sorted(artifacts, key=lambda a: a.generated_at, reverse=True)
+                skipped += 1
+            else:
+                artifacts.append(artifact)
+        return sorted(artifacts, key=lambda a: a.generated_at, reverse=True), skipped
 
     def load_artifact(self, artifact_id: str) -> Artifact | None:
         """Load a specific artifact by ID."""
