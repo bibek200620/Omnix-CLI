@@ -44,6 +44,11 @@ def issues_command(
         raise typer.BadParameter(
             "Use `omnix issues sync OWNER/REPOSITORY`, for example `omnix issues sync acme/app`."
         )
+    if action == "link" and (not value or not linked_type or not linked_id):
+        raise typer.BadParameter(
+            "Use `omnix issues link ISSUE_ID --type TYPE "
+            "--target-id ID` (TYPE: task, decision, initiative)."
+        )
     client: OmnixApi | None = None
     try:
         client = _api(workspace)
@@ -53,11 +58,6 @@ def issues_command(
             typer.echo(f"Synced {result.get('synced', 0)} GitHub issues from {value}.")
             return
         if action == "link":
-            if not value or not linked_type or not linked_id:
-                raise typer.BadParameter(
-                    "Use `omnix issues link ISSUE_ID --type TYPE "
-                    "--target-id ID` (TYPE: task, decision, initiative)."
-                )
             result = client.request(
                 "POST",
                 f"/github/issues/{value}/links",

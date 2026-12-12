@@ -102,3 +102,40 @@ def test_issues_sync_rejects_invalid_repository_before_connecting(
     assert result.exit_code == 2
     assert "omnix issues sync OWNER/REPOSITORY" in message
     assert "omnix issues sync acme/app" in message
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["issues", "link"],
+        ["issues", "link", ISSUE_ID],
+        ["issues", "link", ISSUE_ID, "--type", "task"],
+        ["issues", "link", ISSUE_ID, "--target-id", TARGET_ID],
+        ["issues", "link", "--type", "task", "--target-id", TARGET_ID],
+    ],
+)
+def test_issues_link_rejects_incomplete_arguments_before_connecting(
+    monkeypatch, tmp_path: Path, args: list[str]
+) -> None:
+    def fail_api(workspace: Path):
+        raise AssertionError("The Omnix client must not be created for invalid input.")
+
+    def fail_store(*args: object, **kwargs: object):
+        raise AssertionError("Credential store must not be initialized for invalid input.")
+
+    def fail_project_id(workspace: Path):
+        raise AssertionError("Workspace resolution must not run for invalid input.")
+
+    monkeypatch.setattr(issues, "_api", fail_api)
+    monkeypatch.setattr(issues, "CredentialStore", fail_store)
+    monkeypatch.setattr(issues, "project_id_for", fail_project_id)
+
+    result = CliRunner().invoke(app, [*args, "--workspace", str(tmp_path)])
+
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    message = " ".join(plain.replace("│", " ").split())
+    assert result.exit_code == 2
+    assert "omnix issues link ISSUE_ID --type TYPE --target-id ID" in message
+    assert "TYPE: task, decision, initiative" in message
+    # Incomplete input must not touch the workspace metadata.
+    assert not (tmp_path / ".project").exists()
