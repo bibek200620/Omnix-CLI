@@ -105,6 +105,42 @@ def test_config_rejects_unknown_roles(tmp_path: Path) -> None:
     assert "Unknown role" in result.stderr
 
 
+@pytest.mark.parametrize("leading_updates", [[], ["--set", "qa=anthropic:updated"]])
+def test_config_rejects_unknown_providers_without_saving(
+    tmp_path: Path, leading_updates: list[str]
+) -> None:
+    workspace = ["--workspace", str(tmp_path)]
+    assert runner.invoke(app, ["init", *workspace]).exit_code == 0
+    assert runner.invoke(
+        app, ["config", *workspace, "--set", "master=openai:original"]
+    ).exit_code == 0
+    models_path = tmp_path / ".project" / "models.json"
+    before = models_path.read_bytes()
+
+    result = runner.invoke(
+        app, ["config", *workspace, *leading_updates, "--set", "master=opneai:synthetic-model"]
+    )
+
+    assert result.exit_code == 1
+    assert "Unknown provider 'opneai'." in result.stderr
+    assert "Registered providers: anthropic, deepseek, google, openai, openrouter." in result.stderr
+    assert models_path.read_bytes() == before
+
+
+def test_config_preserves_mixed_case_provider_on_model_update(tmp_path: Path) -> None:
+    workspace = ["--workspace", str(tmp_path)]
+    assert runner.invoke(app, ["init", *workspace]).exit_code == 0
+    assert runner.invoke(
+        app, ["config", *workspace, "--set", "master=OpenAI:Original"]
+    ).exit_code == 0
+
+    result = runner.invoke(app, ["config", *workspace, "--set", "master=Updated"])
+
+    assert result.exit_code == 0, result.output
+    models = json.loads((tmp_path / ".project" / "models.json").read_bytes())
+    assert models["master"] == {"provider": "openai", "model": "Updated"}
+
+
 def test_chat_records_master_output_in_memory(tmp_path: Path) -> None:
     runner.invoke(app, ["init", "--workspace", str(tmp_path), "--project-name", "CRM"])
 

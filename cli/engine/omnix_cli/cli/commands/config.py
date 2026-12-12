@@ -10,6 +10,7 @@ import typer
 
 from omnix_cli.core.exceptions import CommandUsageError, OmnixError
 from omnix_cli.core.state_manager import StateManager
+from omnix_cli.providers.registry import build_default_provider_registry
 from omnix_cli.schemas.models import ModelsConfig
 from omnix_cli.schemas.tasks import AgentRole
 
@@ -62,6 +63,7 @@ def config_command(
 
 def _apply_model_updates(models: ModelsConfig, set_values: list[str]) -> ModelsConfig:
     updated = models
+    registry = None
     for raw_value in set_values:
         role_name, separator, model_name = raw_value.partition("=")
         if not separator:
@@ -79,6 +81,9 @@ def _apply_model_updates(models: ModelsConfig, set_values: list[str]) -> ModelsC
         if provider_name is None:
             updated = updated.with_model(role, parsed_model_name)
         else:
+            if registry is None:
+                registry = build_default_provider_registry()
+            registry.resolve(provider_name)
             updated = updated.with_assignment(
                 role,
                 provider=provider_name,
