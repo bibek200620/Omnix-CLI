@@ -44,6 +44,23 @@ sh "${XDG_DATA_HOME:-$HOME/.local/share}/omnix/uninstall.sh"
 Uninstall removes the app runtime only. It leaves project folders, `.project/` data,
 and account credentials unchanged.
 
+### Windows test installations
+
+To upgrade, run the PowerShell installer again with the newer release assets.
+It validates the new runtime before switching the launcher. If setup fails,
+the prior launcher stays available.
+
+After closing any running Omnix sessions, run this from the repository root in
+PowerShell.
+
+```powershell
+.\packaging\uninstall.ps1
+```
+
+Pass the same `-InstallRoot` if you chose a custom directory during installation.
+The script removes the managed runtime folders, launcher, and their user PATH
+entry. Open a new terminal to confirm the launcher is gone.
+
 ## Release verification
 
 Download the archive and `SHA256SUMS` from the same published release. These
