@@ -60,6 +60,32 @@ def test_blueprint_command_can_print_json(tmp_path: Path) -> None:
     assert payload["features"] == []
 
 
+def test_blueprint_command_reports_invalid_utf8_without_traceback(tmp_path: Path) -> None:
+    state_manager = StateManager(tmp_path)
+    state_manager.init_project(project_name="CRM")
+    invalid = b'{"project_name": "\xff"}'
+    state_manager.blueprint_path.write_bytes(invalid)
+
+    result = runner.invoke(app, ["blueprint", "--workspace", str(tmp_path), "--json"])
+
+    assert result.exit_code != 0
+    assert result.stdout == ""
+    assert str(state_manager.blueprint_path) in result.stderr
+    assert "Invalid UTF-8" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert state_manager.blueprint_path.read_bytes() == invalid
+
+
+def test_blueprint_command_loads_valid_unicode_json(tmp_path: Path) -> None:
+    state_manager = StateManager(tmp_path)
+    state_manager.init_project(project_name="프로젝트")
+
+    result = runner.invoke(app, ["blueprint", "--workspace", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["project_name"] == "프로젝트"
+
+
 def test_architect_command_runs_configured_provider_and_persists_blueprint(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
