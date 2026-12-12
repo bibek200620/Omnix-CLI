@@ -178,6 +178,10 @@ class AutonomousOrchestrator:
             msg = "Build goal cannot be empty."
             raise ValueError(msg)
 
+        with self.state_manager.build_lock():
+            return await self._build(normalized_goal, run_id=run_id)
+
+    async def _build(self, normalized_goal: str, *, run_id: str | None) -> BuildReport:
         self._ensure_project_initialized(normalized_goal)
         self._recover_incomplete_latest_run()
 
