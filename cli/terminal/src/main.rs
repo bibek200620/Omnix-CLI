@@ -4,8 +4,8 @@ use std::{
     env,
     io::{self, BufRead, BufReader, BufWriter, IsTerminal, Write},
     path::PathBuf,
-    process::{Child, ChildStdin, Command as ProcessCommand, Stdio},
-    sync::mpsc::{self, Receiver},
+    process::{Child, ChildStdin, ChildStdout, Command as ProcessCommand, Stdio},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
     thread,
     time::Duration,
 };
@@ -192,6 +192,8 @@ struct BridgeEvent {
     rows_truncated: bool,
 }
 
+const BRIDGE_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
+
 struct EngineBridge {
     child: Child,
     input: BufWriter<ChildStdin>,
@@ -229,32 +231,24 @@ impl EngineBridge {
         }
 
         let mut child = process.spawn()?;
-        let input = child.stdin.take().ok_or_else(|| {
-            io::Error::other("Could not open the local Python bridge input stream.")
-        })?;
-        let output = child.stdout.take().ok_or_else(|| {
-            io::Error::other("Could not open the local Python bridge output stream.")
-        })?;
-        let mut reader = BufReader::new(output);
-        let mut hello = String::new();
-        reader.read_line(&mut hello)?;
-        let ready: BridgeEvent = serde_json::from_str(&hello).map_err(io::Error::other)?;
-        if ready.version != 1 || ready.event != "ready" {
-            return Err(io::Error::other(
-                "The local Python bridge returned an invalid handshake.",
-            ));
-        }
-
-        let (sender, events) = mpsc::channel();
-        thread::spawn(move || {
-            for line in reader.lines().map_while(Result::ok) {
-                if let Ok(event) = serde_json::from_str::<BridgeEvent>(&line) {
-                    if sender.send(event).is_err() {
-                        break;
-                    }
-                }
+        let startup = (|| {
+            let input = child.stdin.take().ok_or_else(|| {
+                io::Error::other("Could not open the local Python bridge input stream.")
+            })?;
+            let output = child.stdout.take().ok_or_else(|| {
+                io::Error::other("Could not open the local Python bridge output stream.")
+            })?;
+            let (ready, events) = start_bridge_reader(output, BRIDGE_STARTUP_TIMEOUT)?;
+            Ok((input, ready, events))
+        })();
+        let (input, ready, events) = match startup {
+            Ok(startup) => startup,
+            Err(error) => {
+                let _ = child.kill();
+                child.wait()?;
+                return Err(error);
             }
-        });
+        };
 
         Ok(Self {
             child,
@@ -319,6 +313,65 @@ impl EngineBridge {
         self.input.write_all(b"\n")?;
         self.input.flush()
     }
+}
+
+fn start_bridge_reader(
+    output: ChildStdout,
+    timeout: Duration,
+) -> io::Result<(BridgeEvent, Receiver<BridgeEvent>)> {
+    let (ready_sender, startup) = mpsc::channel();
+    let (sender, events) = mpsc::channel();
+    thread::Builder::new().spawn(move || {
+        let mut reader = BufReader::new(output);
+        let ready = read_bridge_ready(&mut reader);
+        let valid = ready.is_ok();
+        if ready_sender.send(ready).is_err() || !valid {
+            return;
+        }
+        // Use the same buffer so events received alongside the handshake are retained.
+        for line in reader.lines().map_while(Result::ok) {
+            if let Ok(event) = serde_json::from_str::<BridgeEvent>(&line) {
+                if sender.send(event).is_err() {
+                    break;
+                }
+            }
+        }
+    })?;
+
+    let ready = startup
+        .recv_timeout(timeout)
+        .map_err(|error| match error {
+            RecvTimeoutError::Timeout => io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Python engine startup timed out. Check OMNIX_PYTHON and retry.",
+            ),
+            RecvTimeoutError::Disconnected => {
+                io::Error::other("Python engine startup stopped. Check OMNIX_PYTHON and retry.")
+            }
+        })??;
+    Ok((ready, events))
+}
+
+fn read_bridge_ready(reader: &mut impl BufRead) -> io::Result<BridgeEvent> {
+    let mut hello = String::new();
+    if reader.read_line(&mut hello).map_err(|_| {
+        io::Error::other("Could not read Python engine startup. Check OMNIX_PYTHON and retry.")
+    })? == 0
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "Python engine exited before startup completed. Check OMNIX_PYTHON and retry.",
+        ));
+    }
+    serde_json::from_str::<BridgeEvent>(&hello)
+        .ok()
+        .filter(|event| event.version == 1 && event.event == "ready")
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Python engine returned an invalid startup handshake. Check OMNIX_PYTHON.",
+            )
+        })
 }
 
 fn bridge_request_type(text: &str) -> &'static str {
@@ -2490,6 +2543,21 @@ mod tests {
         assert_eq!(bridge_request_type(" /new "), "session_new");
         assert_eq!(bridge_request_type("/resume"), "session_resume");
         assert_eq!(bridge_request_type("/logout"), "run");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bridge_reader_times_out_with_a_short_startup_deadline() {
+        let mut child = ProcessCommand::new("sh")
+            .args(["-c", "read request"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let result = start_bridge_reader(child.stdout.take().unwrap(), Duration::from_millis(20));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(result.err().unwrap().kind(), io::ErrorKind::TimedOut);
     }
 
     #[test]

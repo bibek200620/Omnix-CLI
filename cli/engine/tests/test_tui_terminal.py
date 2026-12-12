@@ -180,6 +180,124 @@ def native_terminal(tmp_path: Path, native_cli: tuple[str, dict[str, str]]) -> I
         yield ui
 
 
+@pytest.fixture
+def startup_bridge(
+    tmp_path: Path, native_cli: tuple[str, dict[str, str]]
+) -> tuple[str, dict[str, str], Path]:
+    binary, env = native_cli
+    script = tmp_path / "bridge.py"
+    script.write_text(
+        """import json
+import os
+import sys
+import time
+from pathlib import Path
+
+Path(os.environ["BRIDGE_PID"]).write_text(str(os.getpid()))
+mode = os.environ["BRIDGE_MODE"]
+if mode == "early-exit":
+    sys.exit(0)
+if mode == "silent":
+    sys.stdin.read()
+    sys.exit(0)
+if mode == "invalid":
+    print("private fixture payload", flush=True)
+    sys.stdin.read()
+    sys.exit(0)
+
+time.sleep(0.25)
+print(json.dumps({"version": 1, "event": "ready"}), flush=True)
+for line in sys.stdin:
+    request = json.loads(line)
+    if request["type"] == "shutdown":
+        break
+    print(json.dumps({
+        "version": 1, "event": "output", "id": request["id"], "text": "Bridge ready for work",
+    }), flush=True)
+    print(json.dumps({
+        "version": 1, "event": "complete", "id": request["id"], "exit_code": 0,
+    }), flush=True)
+""",
+        encoding="utf-8",
+    )
+    launcher = tmp_path / "fake-python"
+    launcher.write_text(
+        '#!/bin/sh\nexec "$BRIDGE_PYTHON" "$BRIDGE_SCRIPT"\n', encoding="utf-8"
+    )
+    launcher.chmod(0o755)
+    pid_path = tmp_path / "bridge.pid"
+    return binary, {
+        **env,
+        "OMNIX_PYTHON": str(launcher),
+        "BRIDGE_PYTHON": sys.executable,
+        "BRIDGE_SCRIPT": str(script),
+        "BRIDGE_PID": str(pid_path),
+    }, pid_path
+
+
+@pytest.mark.parametrize(
+    ("mode", "diagnostic"),
+    [
+        ("silent", "Python engine startup timed out"),
+        ("invalid", "Python engine returned an invalid startup handshake"),
+        ("early-exit", "Python engine exited before startup completed"),
+    ],
+)
+def test_native_plain_bridge_startup_failure(
+    tmp_path: Path,
+    startup_bridge: tuple[str, dict[str, str], Path],
+    mode: str,
+    diagnostic: str,
+) -> None:
+    binary, env, pid_path = startup_bridge
+    result = subprocess.run(
+        [binary, "tui", "--plain"],
+        input="/exit\n",
+        cwd=tmp_path,
+        env={**env, "BRIDGE_MODE": mode},
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+
+    assert result.returncode != 0
+    assert diagnostic in result.stderr
+    assert "private fixture payload" not in result.stdout + result.stderr
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_path.read_text()), 0)
+
+
+def test_native_terminal_can_exit_after_bridge_startup_timeout(
+    tmp_path: Path, startup_bridge: tuple[str, dict[str, str], Path]
+) -> None:
+    binary, env, pid_path = startup_bridge
+    with launch_terminal(tmp_path, 140, 36, [binary], {**env, "BRIDGE_MODE": "silent"}) as ui:
+        ui.wait(lambda: "Python engine startup timed out" in ui.text)
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(pid_path.read_text()), 0)
+        ui.send(b"\x04")
+        assert ui.wait_for_exit() == 0
+        ui.assert_mode_restored()
+
+
+def test_native_plain_waits_for_slow_bridge_and_receives_output(
+    tmp_path: Path, startup_bridge: tuple[str, dict[str, str], Path]
+) -> None:
+    binary, env, _ = startup_bridge
+    result = subprocess.run(
+        [binary, "tui", "--plain"],
+        input="/blueprint\n/exit\n",
+        cwd=tmp_path,
+        env={**env, "BRIDGE_MODE": "slow"},
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Bridge ready for work" in result.stdout
+    assert "Command exited with status 0." in result.stdout
+
+
 def test_native_plain_session_commands_return_to_prompt(
     tmp_path: Path, native_cli: tuple[str, dict[str, str]]
 ) -> None:
