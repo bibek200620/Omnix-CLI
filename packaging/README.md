@@ -33,6 +33,28 @@ Running the same command again upgrades the application runtime in place. The CL
 keeps project state in each workspace's `.project/` directory and credentials in the
 operating system keyring; installation does not modify either.
 
+### Install a Windows x64 test package
+
+Run `packaging/install.ps1` from Windows PowerShell 5.1 or PowerShell 7 as a
+regular user. The installer needs Python 3.12 or newer and a release directory
+containing `omnix-windows-x86_64.zip` and its `SHA256SUMS`. For local test assets,
+run these commands from the repository root.
+
+```powershell
+$assets = (Resolve-Path -LiteralPath '.\test-assets').Path
+.\packaging\install.ps1 -ReleaseBaseUrl ([uri]$assets).AbsoluteUri
+```
+
+`-ReleaseBaseUrl` also accepts a tagged GitHub release URL. Without it, the script
+uses the latest release. Windows release attachment is tracked in
+[#36](https://github.com/Omnix-hq/Omnix-CLI/issues/36).
+
+The installer checks the ZIP digest before extraction, then installs the locked
+dependencies and engine wheel in an isolated environment under
+`%LOCALAPPDATA%\Omnix CLI`. Open a new PowerShell session and run
+`omnix --version` to check the user PATH entry. Use `-InstallRoot` to choose
+another directory or `-Python` to select a specific Python executable.
+
 ## Uninstall
 
 After installation, remove the CLI runtime and launcher with:
