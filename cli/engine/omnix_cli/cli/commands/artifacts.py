@@ -32,7 +32,7 @@ def artifacts_command(
 
     try:
         state_manager = StateManager(workspace)
-        artifacts = state_manager.list_artifacts(strict=output_json)
+        artifacts, skipped = state_manager.list_artifacts_with_skips(strict=output_json)
     except OmnixError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
@@ -51,8 +51,16 @@ def artifacts_command(
         typer.echo(json.dumps(payload, indent=2))
         return
 
+    if skipped:
+        record_label = "record" if skipped == 1 else "records"
+        typer.secho(
+            f"Warning: Skipped {skipped} unreadable artifact {record_label}.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+
     if not artifacts:
-        typer.echo("No artifacts found.")
+        typer.echo("No readable artifacts found." if skipped else "No artifacts found.")
         return
 
     typer.echo(f"{'Artifact ID':<25} {'Title':<25} {'Task ID':<15} {'Agent':<12} {'Type'}")

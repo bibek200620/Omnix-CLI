@@ -20,6 +20,7 @@ def test_artifacts_list_empty(tmp_path: Path) -> None:
     result = runner.invoke(app, ["artifacts", "-w", str(tmp_path)])
     assert result.exit_code == 0
     assert "No artifacts found." in result.stdout
+    assert result.stderr == ""
 
 
 def test_artifacts_list_with_content(tmp_path: Path) -> None:
@@ -110,7 +111,7 @@ def test_artifacts_json_fails_on_a_malformed_artifact_file(
     assert "broken.json" in result.stderr
 
 
-def test_artifacts_table_still_skips_a_malformed_artifact_file(tmp_path: Path) -> None:
+def test_artifacts_table_warns_when_skipping_a_malformed_record(tmp_path: Path) -> None:
     state_manager = _initialized_project(tmp_path)
     state_manager.save_artifact(_artifact("art_001"))
     (state_manager.artifacts_dir / "broken.json").write_text("{not valid json", encoding="utf-8")
@@ -119,6 +120,20 @@ def test_artifacts_table_still_skips_a_malformed_artifact_file(tmp_path: Path) -
 
     assert result.exit_code == 0
     assert "art_001" in result.stdout
+    assert "Skipped 1 unreadable artifact record." in result.stderr
+    assert "not valid json" not in result.output
+
+
+def test_artifacts_table_distinguishes_unreadable_records_from_empty(tmp_path: Path) -> None:
+    state_manager = _initialized_project(tmp_path)
+    for name in ("broken.json", "incomplete.json"):
+        (state_manager.artifacts_dir / name).write_text("{}", encoding="utf-8")
+
+    result = runner.invoke(app, ["artifacts", "-w", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert result.stdout.strip() == "No readable artifacts found."
+    assert "Skipped 2 unreadable artifact records." in result.stderr
 
 
 def test_artifact_view(tmp_path: Path) -> None:
