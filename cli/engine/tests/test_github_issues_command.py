@@ -123,11 +123,12 @@ def test_issues_link_rejects_incomplete_arguments_before_connecting(
     def fail_store(*args: object, **kwargs: object):
         raise AssertionError("Credential store must not be initialized for invalid input.")
 
+    def fail_project_id(workspace: Path):
+        raise AssertionError("Workspace resolution must not run for invalid input.")
+
     monkeypatch.setattr(issues, "_api", fail_api)
     monkeypatch.setattr(issues, "CredentialStore", fail_store)
-    monkeypatch.setattr(issues, "project_id_for", lambda workspace: (_ for _ in ()).throw(
-        AssertionError("Workspace resolution must not run for invalid input.")
-    ))
+    monkeypatch.setattr(issues, "project_id_for", fail_project_id)
 
     result = CliRunner().invoke(app, [*args, "--workspace", str(tmp_path)])
 
@@ -136,3 +137,5 @@ def test_issues_link_rejects_incomplete_arguments_before_connecting(
     assert result.exit_code == 2
     assert "omnix issues link ISSUE_ID --type TYPE --target-id ID" in message
     assert "TYPE: task, decision, initiative" in message
+    # Incomplete input must not touch the workspace metadata.
+    assert not (tmp_path / ".project").exists()
