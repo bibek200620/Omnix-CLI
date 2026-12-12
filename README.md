@@ -31,6 +31,9 @@ sh omnix-install.sh
 omnix --version
 ```
 
+To upgrade, run the installer again. It replaces the application runtime and
+preserves workspace data.
+
 The launcher is installed in `~/.local/bin`. See the
 [packaging guide](packaging/README.md) for PATH, upgrade, uninstall, and
 artifact verification. The release also includes a Python engine wheel and
@@ -159,7 +162,7 @@ apply changes or run your application's tests.
 | Start and configure a workspace | `omnix init`, `omnix config`, `omnix models`, `omnix ping ROLE` |
 | Discuss or inspect project context | `omnix chat "message"`, `omnix memory`, `omnix goals`, `omnix decisions` |
 | Create and inspect architecture | `omnix architect`, `omnix blueprint` |
-| Plan and run engineering tasks | `omnix plan`, `omnix tasks`, `omnix execute TASK_ID`, `omnix execute-all`, `omnix execution` |
+| Plan and run engineering tasks | `omnix plan`, `omnix tasks [--json]`, `omnix execute TASK_ID`, `omnix execute-all`, `omnix execution` |
 | Integrate and inspect outputs | `omnix integrate`, `omnix integration`, `omnix artifacts`, [`omnix artifacts --json`](docs/artifact-json.md), `omnix artifact ARTIFACT_ID` |
 | Check quality and repair issues | `omnix qa`, `omnix quality`, `omnix repair`, `omnix repairs` |
 | Run the complete pipeline | `omnix build "goal"`, `omnix build-status`, `omnix builds` |
@@ -170,6 +173,8 @@ Run `omnix COMMAND --help` for flags and examples. The
 [terminal reference](cli/engine/docs/TUI.md) covers shortcuts and the
 [Omnix integration contract](cli/engine/docs/omnix-integration-v1.md) covers linked
 workspaces, GitHub issues, and publishing tasks and decisions.
+Scripts can use `omnix tasks --json` and check `web_tasks_status` for
+`fetched`, `skipped`, or `failed`.
 If `omnix tasks` or `omnix decisions` reports malformed local records, the
 error names `.project/cli_records.json` and leaves it unchanged for recovery.
 If `omnix build` or `omnix builds` reports a history error, check the permissions
