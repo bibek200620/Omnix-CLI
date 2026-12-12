@@ -68,5 +68,5 @@ metadata and verified release artifacts; a Rust crate alone is not a product rel
 
 ## Tracking
 
-See the [terminal test issue](https://github.com/bibek200620/Omnix-CLI/issues/1) and
-[branch reconciliation issue](https://github.com/bibek200620/Omnix-CLI/issues/5).
+See the [terminal test issue](https://github.com/Omnix-hq/Omnix-CLI/issues/1) and
+[branch reconciliation issue](https://github.com/Omnix-hq/Omnix-CLI/issues/5).

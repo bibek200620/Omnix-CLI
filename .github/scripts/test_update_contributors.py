@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from update_contributors import UPDATE_BRANCH, contributor_counts, main, render_contributors
 
-REPOSITORY = "bibek200620/Omnix-CLI"
+REPOSITORY = "Omnix-hq/Omnix-CLI"
 
 
 def pull(number, login, *, merged=True, author_type="User", branch="feature", repo=None):

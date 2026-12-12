@@ -2,7 +2,7 @@
 
 The release workflow builds a Rust `omnix` frontend and a Python engine wheel into
 one archive for each supported target. Downloads are attached to the
-[GitHub release](https://github.com/bibek200620/Omnix-CLI/releases).
+[GitHub release](https://github.com/Omnix-hq/Omnix-CLI/releases).
 
 ## Supported release targets
 
@@ -25,7 +25,7 @@ must be available. Add `~/.local/bin` to `PATH` if the installer reports it is m
 Install or upgrade with:
 
 ```sh
-curl -fL https://github.com/bibek200620/Omnix-CLI/releases/latest/download/install.sh -o omnix-install.sh
+curl -fL https://github.com/Omnix-hq/Omnix-CLI/releases/latest/download/install.sh -o omnix-install.sh
 sh omnix-install.sh
 ```
 
@@ -55,7 +55,7 @@ For a Mac with Apple silicon, run this in a shell with `gh`, `curl`, and
 `shasum` installed:
 
 ```sh
-repo=bibek200620/Omnix-CLI && \
+repo=Omnix-hq/Omnix-CLI && \
 tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) && \
 release="https://github.com/$repo/releases/download/$tag" && \
 archive=omnix-macos-aarch64.tar.gz && \
@@ -69,7 +69,7 @@ shasum -a 256 -c "$archive.checksum"
 For Linux x86_64, use `sha256sum` instead:
 
 ```sh
-repo=bibek200620/Omnix-CLI && \
+repo=Omnix-hq/Omnix-CLI && \
 tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) && \
 release="https://github.com/$repo/releases/download/$tag" && \
 archive=omnix-linux-x86_64.tar.gz && \
