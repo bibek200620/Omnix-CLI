@@ -11,6 +11,10 @@ interactive prompt; existing explicit commands and their JSON output remain supp
 - `omnix chat` opens the same interface when used interactively without a message.
 - `omnix tui --plain` provides a linear, unstyled session for assistive technology,
   limited terminals and readable scrollback. `TERM=dumb` selects it automatically.
+- For scripts, `omnix tui --plain --fail-on-error` stops on the first failed
+  request and returns status 1. Plain mode continues after request failures by
+  default. For example, in an initialized workspace, use
+  `printf '%s\n' /blueprint /exit | omnix tui --plain --fail-on-error`.
 - The welcome mark uses block glyphs, never the app PNG. First input or output hides
   it while the conversation is active; an empty draft restores the mark. The 28 × 11 mark, centered welcome copy, two-cell gutter,
   three-row composer and compact status strip follow the R2 terminal frame.
