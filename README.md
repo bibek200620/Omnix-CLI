@@ -6,7 +6,7 @@
 Turn a software goal into an architecture, a task plan, generated artifacts,
 and a quality report from your terminal.
 
-[![Latest release](https://img.shields.io/github/v/release/bibek200620/Omnix-CLI)](https://github.com/bibek200620/Omnix-CLI/releases/latest) [![CLI checks](https://github.com/bibek200620/Omnix-CLI/actions/workflows/cli-checks.yml/badge.svg?branch=main)](https://github.com/bibek200620/Omnix-CLI/actions/workflows/cli-checks.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Omnix-hq/Omnix-CLI)](https://github.com/Omnix-hq/Omnix-CLI/releases/latest) [![CLI checks](https://github.com/Omnix-hq/Omnix-CLI/actions/workflows/cli-checks.yml/badge.svg?branch=main)](https://github.com/Omnix-hq/Omnix-CLI/actions/workflows/cli-checks.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [Install](#install) · [Quickstart](#start-a-workspace) · [Commands](#command-guide) · [Workflow](#how-omnix-handles-work) · [Contribute](CONTRIBUTING.md) · [Website](https://www.omni-x.co.in/cli)
 
@@ -26,7 +26,7 @@ The native package supports **macOS on Apple silicon** and **Linux x86-64**
 and installs its Python dependencies in an isolated environment.
 
 ```sh
-curl -fL https://github.com/bibek200620/Omnix-CLI/releases/latest/download/install.sh -o omnix-install.sh
+curl -fL https://github.com/Omnix-hq/Omnix-CLI/releases/latest/download/install.sh -o omnix-install.sh
 sh omnix-install.sh
 omnix --version
 ```
@@ -39,7 +39,7 @@ source archive for environments that manage the engine separately.
 ### Build from source
 
 ```sh
-git clone https://github.com/bibek200620/Omnix-CLI.git
+git clone https://github.com/Omnix-hq/Omnix-CLI.git
 cd Omnix-CLI
 uv sync --project cli/engine --frozen
 cargo build --locked --release --manifest-path cli/terminal/Cargo.toml
@@ -189,8 +189,8 @@ The CLI has one command, `omnix`. For contributions, choose the area that owns t
 Read the [architecture notes](docs/architecture.md) and
 [contribution guide](CONTRIBUTING.md). Contributor pull requests to `main`
 require maintainer approval. Thank you to the
-[contributors](https://github.com/bibek200620/Omnix-CLI/blob/contributor-credits/CONTRIBUTORS.md)
+[contributors](https://github.com/Omnix-hq/Omnix-CLI/blob/contributor-credits/CONTRIBUTORS.md)
 who have helped improve Omnix CLI. Report problems in
-[GitHub Issues](https://github.com/bibek200620/Omnix-CLI/issues) or follow the
+[GitHub Issues](https://github.com/Omnix-hq/Omnix-CLI/issues) or follow the
 [security policy](SECURITY.md) for private reports. The project uses the
 [MIT license](LICENSE).

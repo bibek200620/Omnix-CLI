@@ -3,12 +3,12 @@
 ## Supported versions
 
 Security fixes target the latest published GitHub release. Check the
-[release page](https://github.com/bibek200620/Omnix-CLI/releases) for the current
+[release page](https://github.com/Omnix-hq/Omnix-CLI/releases) for the current
 version and upgrade instructions.
 
 ## Report a vulnerability
 
-Use [GitHub's private vulnerability form](https://github.com/bibek200620/Omnix-CLI/security/advisories/new).
+Use [GitHub's private vulnerability form](https://github.com/Omnix-hq/Omnix-CLI/security/advisories/new).
 Include the CLI version, platform, affected component, expected and observed
 behavior, and the impact. Use a disposable workspace with synthetic data and
 redact credentials, private source, and personal information from attachments.

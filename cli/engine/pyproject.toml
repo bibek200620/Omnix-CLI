@@ -31,8 +31,8 @@ dev = [
 
 [project.urls]
 Homepage = "https://www.omni-x.co.in/cli"
-Repository = "https://github.com/bibek200620/Omnix-CLI"
-Issues = "https://github.com/bibek200620/Omnix-CLI/issues"
+Repository = "https://github.com/Omnix-hq/Omnix-CLI"
+Issues = "https://github.com/Omnix-hq/Omnix-CLI/issues"
 
 [project.scripts]
 omnix = "omnix_cli.cli.main:app"

@@ -2,7 +2,7 @@
 
 **Status:** Device sign-in and project linking are implemented in Omnix #219 and Omnix-CLI #47. Remote execution supports typed `plan`, `build`, `qa`, and `repair` capability v1 requests through durable Omnix sessions. Local task and local plan references that cannot be mapped safely are rejected.
 
-The canonical ownership model and protocol contract live in the [Omnix + Omnix CLI Integration RFC v1](https://github.com/bibek200620/Omnix/blob/main/docs/integrations/omnix-cli-integration-rfc-v1.md), tracked by [Omnix #218](https://github.com/bibek200620/Omnix/issues/218) and [Omnix-CLI #46](https://github.com/bibek200620/Omnix-CLI/issues/46). The canonical [session request schema](https://github.com/bibek200620/Omnix/blob/main/docs/integrations/v1/session-request.schema.json) and [run event schema](https://github.com/bibek200620/Omnix/blob/main/docs/integrations/v1/run-event.schema.json) are maintained in Omnix to avoid two sources of truth. This note records how that contract applies to the Python CLI in `cli/engine/`.
+The canonical ownership model and protocol contract live in the [Omnix + Omnix CLI Integration RFC v1](https://github.com/bibek200620/Omnix/blob/main/docs/integrations/omnix-cli-integration-rfc-v1.md), tracked by [Omnix #218](https://github.com/bibek200620/Omnix/issues/218) and [Omnix-CLI #46](https://github.com/Omnix-hq/Omnix-CLI/issues/46). The canonical [session request schema](https://github.com/bibek200620/Omnix/blob/main/docs/integrations/v1/session-request.schema.json) and [run event schema](https://github.com/bibek200620/Omnix/blob/main/docs/integrations/v1/run-event.schema.json) are maintained in Omnix to avoid two sources of truth. This note records how that contract applies to the Python CLI in `cli/engine/`.
 
 ## CLI-owned state
 
@@ -50,7 +50,7 @@ Omnix owns the current shared threat model, exact server/CLI compatibility matri
 
 The [packaging guide](../../../packaging/README.md) describes the platform bundles, Python distributions, checksums, and how to verify release provenance when available.
 
-Related paired workstreams: [Omnix-CLI #47](https://github.com/bibek200620/Omnix-CLI/issues/47), [#48](https://github.com/bibek200620/Omnix-CLI/issues/48), [#49](https://github.com/bibek200620/Omnix-CLI/issues/49), [#50](https://github.com/bibek200620/Omnix-CLI/issues/50), [#51](https://github.com/bibek200620/Omnix-CLI/issues/51), [Omnix #219](https://github.com/bibek200620/Omnix/issues/219), [#220](https://github.com/bibek200620/Omnix/issues/220), [#221](https://github.com/bibek200620/Omnix/issues/221), [#222](https://github.com/bibek200620/Omnix/issues/222), and [#223](https://github.com/bibek200620/Omnix/issues/223).
+Related paired workstreams: [Omnix-CLI #47](https://github.com/Omnix-hq/Omnix-CLI/issues/47), [#48](https://github.com/Omnix-hq/Omnix-CLI/issues/48), [#49](https://github.com/Omnix-hq/Omnix-CLI/issues/49), [#50](https://github.com/Omnix-hq/Omnix-CLI/issues/50), [#51](https://github.com/Omnix-hq/Omnix-CLI/issues/51), [Omnix #219](https://github.com/bibek200620/Omnix/issues/219), [#220](https://github.com/bibek200620/Omnix/issues/220), [#221](https://github.com/bibek200620/Omnix/issues/221), [#222](https://github.com/bibek200620/Omnix/issues/222), and [#223](https://github.com/bibek200620/Omnix/issues/223).
 
 ## Linked tasks and decisions
 
