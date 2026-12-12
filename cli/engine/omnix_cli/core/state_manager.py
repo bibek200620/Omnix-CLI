@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TypeVar
 from uuid import UUID, uuid4
@@ -12,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from omnix_cli.core.exceptions import (
     BuildHistoryReadError,
+    BuildInProgressError,
     ProjectAlreadyInitializedError,
     ProjectNotInitializedError,
     ProjectStateValidationError,
@@ -46,6 +51,11 @@ from omnix_cli.schemas.repair import (
     RepairReport,
 )
 from omnix_cli.schemas.tasks import TaskPlan
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -493,6 +503,36 @@ class StateManager:
         return self._load_model(path, ExecutionHistory)
 
     # Build Management
+
+    @contextmanager
+    def build_lock(self) -> Iterator[None]:
+        """Hold exclusive build ownership until the descriptor is closed."""
+        path = self.build_dir / ".lock"
+        try:
+            self.build_dir.mkdir(parents=True, exist_ok=True)
+            # Retain the file so every process locks the same inode.
+            lock = path.open("a+b")
+        except OSError as exc:
+            raise ProjectStateValidationError(
+                f"Could not open build lock at {path}: {exc}"
+            ) from exc
+
+        with lock:
+            try:
+                if sys.platform == "win32":
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno in {errno.EACCES, errno.EAGAIN}:
+                    raise BuildInProgressError(
+                        "A build is already running in this workspace. Wait for it to finish."
+                    ) from exc
+                raise ProjectStateValidationError(
+                    f"Could not acquire build lock at {path}: {exc}"
+                ) from exc
+            yield
 
     def get_next_build_run_id(self) -> str:
         """Return the next append-only autonomous build run ID."""

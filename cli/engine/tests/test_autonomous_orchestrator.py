@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -16,6 +19,7 @@ from omnix_cli.agents.planner.models import PlannerAgentResult
 from omnix_cli.agents.qa.models import QAAgentResult
 from omnix_cli.agents.repair.models import RepairAgentResult
 from omnix_cli.cli.main import app
+from omnix_cli.core.exceptions import OmnixError
 from omnix_cli.core.state_manager import StateManager
 from omnix_cli.orchestrator import AutonomousOrchestrator
 from omnix_cli.schemas.artifacts import Artifact, ArtifactType
@@ -458,6 +462,97 @@ def test_state_recovery_marks_interrupted_run_failed(tmp_path: Path) -> None:
     assert history.runs[0].completion_reason == BuildStopReason.FATAL_FAILURE
     assert history.runs[1].run_id == "build_0002"
     assert history.runs[1].outcome == BuildOutcome.SUCCESS
+
+
+def test_overlapping_build_is_rejected_only_in_the_active_workspace(tmp_path: Path) -> None:
+    async def run_builds() -> None:
+        state = StateManager(tmp_path / "first")
+        other = StateManager(tmp_path / "second")
+        at_architect = asyncio.Event()
+        release = asyncio.Event()
+
+        class PausedRunner(FakePhaseRunner):
+            async def run_architect(self) -> ArchitectAgentResult:
+                at_architect.set()
+                await release.wait()
+                return await super().run_architect()
+
+        first = AutonomousOrchestrator(state, phase_runner=PausedRunner(state, qa_scores=[95]))
+        rejected = AutonomousOrchestrator(
+            StateManager(state.workspace), phase_runner=FakePhaseRunner(state, qa_scores=[95])
+        )
+        independent = AutonomousOrchestrator(
+            other, phase_runner=FakePhaseRunner(other, qa_scores=[95])
+        )
+        active = asyncio.create_task(first.build("First build"))
+        try:
+            await asyncio.wait_for(at_architect.wait(), timeout=5)
+            report_path = state.build_runs_dir / "build_0001" / state.build_report_path.name
+            tracked = (state.build_report_path, state.build_history_path, report_path)
+            before = {path: path.read_bytes() for path in tracked}
+
+            with pytest.raises(OmnixError, match="already running in this workspace"):
+                await rejected.build("Overlapping build")
+            assert {path: path.read_bytes() for path in tracked} == before
+            assert (await independent.build("Independent build")).run_id == "build_0001"
+        finally:
+            release.set()
+            await asyncio.wait_for(active, timeout=5)
+
+        assert active.result().outcome == BuildOutcome.SUCCESS
+        history = state.load_build_history()
+        assert [(run.run_id, run.goal) for run in history.runs] == [("build_0001", "First build")]
+
+    asyncio.run(run_builds())
+
+
+def test_build_recovers_after_lock_owner_process_is_killed(tmp_path: Path) -> None:
+    state = _initialized_state(tmp_path)
+    ready = tmp_path / "ready"
+    script = """
+import sys
+from pathlib import Path
+
+from omnix_cli.core.state_manager import StateManager
+from omnix_cli.schemas.build import BuildReport, BuildStatus
+
+state = StateManager(Path(sys.argv[1]))
+with state.build_lock():
+    state.save_build_report(BuildReport(
+        run_id="build_0001", goal="Interrupted build", status=BuildStatus.RUNNING,
+    ))
+    (state.workspace / "ready").touch()
+    sys.stdin.read()
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", script, str(tmp_path)], stdin=subprocess.PIPE
+    ) as owner:
+        try:
+            deadline = time.monotonic() + 10
+            while not ready.exists():
+                assert owner.poll() is None and time.monotonic() < deadline
+                time.sleep(0.02)
+
+            result = CliRunner().invoke(app, ["build", "Overlapping build", "-w", str(tmp_path)])
+            assert result.exit_code == 1
+            assert "already running in this workspace" in result.stderr
+            assert state.load_build_report().status == BuildStatus.RUNNING
+        finally:
+            owner.kill()
+            owner.wait(timeout=5)
+
+    report = asyncio.run(
+        AutonomousOrchestrator(state, phase_runner=FakePhaseRunner(state, qa_scores=[95])).build(
+            "Replacement build"
+        )
+    )
+
+    assert report.run_id == "build_0002"
+    archive_path = state.build_runs_dir / "build_0001" / state.build_report_path.name
+    recovered = BuildReport.model_validate_json(archive_path.read_bytes())
+    assert recovered.goal == "Interrupted build"
+    assert recovered.status == BuildStatus.FAILED
+    assert [run.run_id for run in state.load_build_history().runs] == ["build_0001", "build_0002"]
 
 
 def test_build_cli_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
