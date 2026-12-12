@@ -6,6 +6,7 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
+import omnix_cli.cli.commands.config as config_module
 import omnix_cli.cli.commands.ping as ping_module
 from omnix_cli.cli.main import app
 from omnix_cli.core.settings import Settings
@@ -34,8 +35,16 @@ def test_ping_uses_role_provider_configuration(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    runner.invoke(app, ["init", "--workspace", str(tmp_path)])
-    runner.invoke(
+    def build_registry(settings: Settings | None = None) -> ProviderRegistry:
+        registry = ProviderRegistry(settings=settings)
+        registry.register("mock", MockProvider)
+        return registry
+
+    monkeypatch.setattr(config_module, "build_default_provider_registry", build_registry)
+    monkeypatch.setattr(ping_module, "build_default_provider_registry", build_registry)
+
+    assert runner.invoke(app, ["init", "--workspace", str(tmp_path)]).exit_code == 0
+    configured = runner.invoke(
         app,
         [
             "config",
@@ -45,13 +54,7 @@ def test_ping_uses_role_provider_configuration(
             "master=mock:test-model",
         ],
     )
-
-    def build_registry(settings: Settings | None = None) -> ProviderRegistry:
-        registry = ProviderRegistry(settings=settings)
-        registry.register("mock", MockProvider)
-        return registry
-
-    monkeypatch.setattr(ping_module, "build_default_provider_registry", build_registry)
+    assert configured.exit_code == 0, configured.output
 
     result = runner.invoke(app, ["ping", "master", "--workspace", str(tmp_path)])
 
