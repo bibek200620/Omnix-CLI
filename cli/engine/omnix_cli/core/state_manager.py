@@ -207,10 +207,23 @@ class StateManager:
         true, in which case the first one raises ``ProjectStateValidationError``.
         """
 
+        artifacts, _skipped = self.list_artifacts_with_skipped(strict=strict)
+        return artifacts
+
+    def list_artifacts_with_skipped(
+        self, *, strict: bool = False
+    ) -> tuple[list[Artifact], int]:
+        """List persisted artifacts and how many records were skipped.
+
+        Same skipping rules as :meth:`list_artifacts`, but also reports the
+        number of unreadable or malformed records so callers can surface it.
+        """
+
         if not self.artifacts_dir.exists():
-            return []
+            return [], 0
 
         artifacts: list[Artifact] = []
+        skipped = 0
         for path in self.artifacts_dir.glob("*.json"):
             try:
                 artifact = self._load_model(path, Artifact)
@@ -218,8 +231,8 @@ class StateManager:
             except (ProjectStateValidationError, ProjectNotInitializedError):
                 if strict:
                     raise
-                continue
-        return sorted(artifacts, key=lambda a: a.generated_at, reverse=True)
+                skipped += 1
+        return sorted(artifacts, key=lambda a: a.generated_at, reverse=True), skipped
 
     def load_artifact(self, artifact_id: str) -> Artifact | None:
         """Load a specific artifact by ID."""

@@ -119,6 +119,33 @@ def test_artifacts_table_still_skips_a_malformed_artifact_file(tmp_path: Path) -
 
     assert result.exit_code == 0
     assert "art_001" in result.stdout
+    assert "skipped 1" in result.stderr
+    assert "{not valid json" not in result.stderr
+
+
+def test_artifacts_corrupt_only_directory_differs_from_empty(tmp_path: Path) -> None:
+    state_manager = _initialized_project(tmp_path)
+    (state_manager.artifacts_dir / "broken.json").write_text("{not valid json", encoding="utf-8")
+
+    result = runner.invoke(app, ["artifacts", "-w", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "No artifacts found." not in result.stdout
+    assert "No readable artifacts found." in result.stdout
+    assert "skipped 1" in result.stderr
+    assert "{not valid json" not in result.stderr
+
+
+def test_artifacts_json_skips_warning_on_stderr(tmp_path: Path) -> None:
+    state_manager = _initialized_project(tmp_path)
+    state_manager.save_artifact(_artifact("art_001"))
+    (state_manager.artifacts_dir / "broken.json").write_text("{not valid json", encoding="utf-8")
+
+    result = runner.invoke(app, ["artifacts", "--json", "-w", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "skipped" not in result.stderr
 
 
 def test_artifact_view(tmp_path: Path) -> None:
